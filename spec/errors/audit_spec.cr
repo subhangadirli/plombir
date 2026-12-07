@@ -335,4 +335,40 @@ describe "Error audit (Phase 6.1)" do
       content.finding.not_nil!.hint.should contain("plombir new")
     end
   end
+
+  it "missing theme lists installed themes and install hint" do
+    with_tempdir do |dir|
+      root = audit_site(dir, {
+        "plombir.yml"                      => "theme: nope\n",
+        "content/index.md"                 => "# Home\n",
+        "themes/docs/layouts/default.html" => "{{ content }}",
+      })
+      error = IO::Memory.new
+
+      code = Plombir::CLI::Build.call([] of String, root, IO::Memory.new, error)
+
+      code.should eq(1)
+      msg = error.to_s
+      msg.should contain("✖ Theme not found")
+      msg.should contain(%(theme: "nope"))
+      msg.should contain("Installed themes:")
+      msg.should contain("docs")
+      msg.should contain("plombir theme add")
+    end
+  end
+
+  it "invalid theme.yml names the file and shows an example" do
+    with_tempdir do |dir|
+      File.write(File.join(dir, "theme.yml"), "not-a-map\n")
+
+      ex = expect_raises(Plombir::Theme::Error) do
+        Plombir::Theme::Manifest.load(dir)
+      end
+
+      msg = ex.message.to_s
+      msg.should contain("✖ Invalid theme manifest")
+      msg.should contain("theme.yml")
+      msg.should contain("Example:")
+    end
+  end
 end

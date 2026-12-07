@@ -49,6 +49,16 @@ collections:
   static HTML redirect pages excluded from `sitemap.xml` and `search.json`
   (see `adr/016-redirects.md`). Per-page `redirect_from:` frontmatter
   works alongside it.
+- `theme`: optional local theme name (resolved under `themes/<name>/`)
+  or explicit directory path containing `/` (resolved relative to the
+  site root). Site `layouts/`, `components/`, `assets/`, and `public/`
+  override theme files cleanly (see `themes.md`).
+- `remote_theme`: optional remote Git theme (`owner/repo`,
+  `owner/repo@ref`, or Git URL), cached under `.plombir/themes/` so
+  subsequent builds run offline. Mutually exclusive with `theme:`.
+- `theme_config`: optional YAML mapping deep-merged over the active
+  theme's `theme.yml` `config:` defaults and exposed in templates as
+  `theme.*` (see `themes.md`).
 
 ## Precedence
 

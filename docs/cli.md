@@ -7,17 +7,20 @@ Global flags (accepted before the command): `--help` / `-h`,
 Exit codes: `0` ok · `1` user/project error (with a fix hint) ·
 `2` usage error. Errors never print stack traces.
 
-## `plombir new <name> [--template default|docs]`
+## `plombir new <name> [--template default|docs|<path|repo>]`
 
-Create a minimal site that builds with zero configuration, or pass
+Create a minimal site that builds with zero configuration, pass
 `--template docs` (`-t docs`) for a technical documentation starter
 (collapsible multi-section sidebar, TOC, prev/next links, dark/light
-theme, copyable highlighted code blocks, full-text search, and redirects).
+theme, copyable highlighted code blocks, full-text search, and redirects),
+or pass a local directory, GitHub repo (`owner/repo[@ref]`), or Git URL
+to scaffold from an external template repository.
 `<name>` may be a plain directory name or a relative/absolute path.
 
 ```bash
 plombir new my-site
 plombir new my-docs --template docs
+plombir new my-site --template owner/plombir-starter@v1.0.0
 plombir new /tmp/my-site
 ```
 
@@ -72,6 +75,19 @@ missing.
 Validate content, routes, links, assets, and SEO without touching
 `dist/`. Prints five sections (see `content.md` and `seo.md`);
 errors fail, warnings fail only with `--strict`.
+
+## `plombir theme [list|add|update|remove]`
+
+Manage reusable themes under `themes/` and refresh cached
+`remote_theme:` checkouts (see `themes.md`):
+
+```bash
+plombir theme list
+plombir theme add owner/vitepress-theme
+plombir theme add owner/vitepress-theme@v1.0.0 vitepress
+plombir theme update
+plombir theme remove vitepress
+```
 
 ## `plombir import <source> [<name>]`
 

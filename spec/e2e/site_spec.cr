@@ -191,4 +191,75 @@ describe "E2E site lifecycle" do
       File.exists?(File.join(dir, "dist", "posts", "page-200", "index.html")).should be_true
     end
   end
+
+  it "installs a theme via CLI, overrides files and theme_config, builds, checks, and serves it" do
+    with_tempdir do |dir|
+      theme_repo = File.join(dir, "vitepress-style")
+      create_spec_git_repo(theme_repo, {
+        "theme.yml" => <<-YAML,
+          name: vitepress-style
+          version: 1.0.0
+          description: VitePress-inspired docs theme
+          config:
+            branding:
+              site_title: Default Title
+              accent: "#42b883"
+            nav:
+              - label: Home
+                url: /
+          YAML
+        "layouts/default.html" => <<-HTML,
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            {{ seo_head }}
+            <link rel="stylesheet" href="/assets/theme.css">
+            <style>:root { --vp-brand: {{ theme.branding.accent }}; }</style>
+            {% include "head_custom" %}
+          </head>
+          <body>
+            <header><span>{{ theme.branding.site_title }}</span></header>
+            <main>{{ content }}</main>
+          </body>
+          </html>
+          HTML
+        "layouts/head_custom.html" => "",
+        "assets/theme.css"         => "body { font-family: system-ui, sans-serif; }\n",
+      }, tag: "v1.0.0")
+
+      site = File.join(dir, "my-docs")
+      Dir.mkdir_p(File.join(site, "content"))
+      Dir.mkdir_p(File.join(site, "layouts"))
+      File.write(File.join(site, "content", "index.md"), "---\ntitle: Docs Home\ndescription: Getting started.\n---\n\n# Docs Home\n\nWelcome.\n")
+      File.write(File.join(site, "layouts", "head_custom.html"), %(<meta name="x-site" content="override">))
+      File.write(File.join(site, "plombir.yml"), <<-YAML)
+      site:
+        title: My Docs
+        description: Project documentation.
+        url: https://docs.example.com
+      theme: vitepress
+      theme_config:
+        branding:
+          site_title: My Custom Docs
+      YAML
+
+      Plombir::CLI::Theme.call(["add", "file://#{theme_repo}@v1.0.0", "vitepress"], site, IO::Memory.new, IO::Memory.new).should eq(0)
+
+      build_io, build_err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::Build.call(["--strict", "--minify"], site, build_io, build_err).should eq(0)
+      build_err.to_s.should be_empty
+
+      check_io, check_err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::Check.call(["--strict"], site, check_io, check_err).should eq(0)
+      check_io.to_s.should contain("No problems found.")
+
+      with_static_server(File.join(site, "dist")) do |port|
+        res = HTTP::Client.get("http://127.0.0.1:#{port}/")
+        res.status.should eq(HTTP::Status::OK)
+        res.body.should contain("<span>My Custom Docs</span>")
+        res.body.should contain("--vp-brand: #42b883")
+        res.body.should contain(%(<meta name="x-site" content="override">))
+      end
+    end
+  end
 end
