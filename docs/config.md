@@ -25,6 +25,10 @@ collections:
 - `site.url` (default `""`): canonical base for absolute URLs,
   sitemap, and feeds. Unset means canonical tags stay
   site-relative and `check` warns (see `seo.md`).
+- `site.image` (default `""`): default social preview image
+  (`og:image` + `summary_large_image` card) used when a page sets no
+  `image:` frontmatter; fingerprinted through the asset manifest when
+  under `/assets/` and visible as `{{ site.image }}`.
 - `build.output` (default `dist`): output directory. Must not be
   blank and must not contain the sources.
 - `collections.<name>.permalink`: pattern for that collection's

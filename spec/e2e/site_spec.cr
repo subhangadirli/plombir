@@ -88,6 +88,88 @@ describe "E2E site lifecycle" do
     end
   end
 
+  it "builds and strictly checks a data-driven portfolio site with nested _data, forloop, join, raw, and site.image" do
+    with_tempdir do |dir|
+      files = {
+        "plombir.yml" => <<-YAML,
+          site:
+            title: Subhan Gadirli
+            description: Full-stack developer and Linux enthusiast.
+            url: https://jkgadirli.dev
+            image: /assets/images/pp.jpeg
+          YAML
+        "assets/images/pp.jpeg"     => "fake-jpeg-bytes",
+        "assets/images/plombir.svg" => "<svg></svg>",
+        "_data/projects.yml"        => "- title: plombir\n  href: https://github.com/subhangadirli/plombir\n  logo:\n    src: /assets/images/plombir.svg\n    mode: mark\n  tags:\n    - Crystal\n    - CLI\n",
+        "_data/skills.yml"          => "- label: Languages\n  items:\n    - Crystal\n    - TypeScript\n",
+        "_data/journey.yml"         => "- title: Founder\n  lead: Omicron\n  year_marker: \"2026\"\n  meta:\n    - Self-employed\n    - Remote\n",
+        "_data/socials.yml"         => "- label: Mastodon\n  href: https://mastodon.social/@subhanqedirli\n  me: true\n",
+        "_data/resume.json"         => %({"css": ".paper h1 { color: #111; }", "body": "<h1>Subhan Gadirli</h1>"}),
+        "content/index.md"          => "---\ntitle: Subhan Gadirli\ndescription: Portfolio.\nlayout: home\n---\n",
+        "content/resume.md"         => "---\ntitle: Resume\ndescription: Developer resume.\nlayout: resume\n---\n",
+        "layouts/home.html"         => <<-HTML,
+        <!DOCTYPE html>
+        <html lang="en">
+          <head>
+            {{ seo_head }}
+            {% for s in data.socials %}{% if s.me %}<link rel="me" href="{{ s.href }}">{% end %}{% end %}
+          </head>
+          <body>
+            {% for p in data.projects %}
+              <a href="{{ p.href }}"><img src="{{ p.logo.src }}" class="{% if p.logo.mode == "mark" %}mark{% end %}">{{ p.title }}</a>
+              <span>{{ p.tags | join: " / " }}</span>
+            {% end %}
+            {% for g in data.skills %}
+              <h3>{{ g.label }}</h3>
+              {% for item in g.items %}{% if forloop.first == "false" %}, {% end %}{{ item }}{% end %}
+            {% end %}
+            {% for j in data.journey %}
+              {% if j.year_marker %}<span>{{ j.year_marker }}</span>{% end %}
+              <p>{{ j.lead }} / {{ j.meta | join: " / " }}</p>
+            {% end %}
+            <a href="/resume/">Resume</a>
+          </body>
+        </html>
+        HTML
+        "layouts/resume.html" => <<-HTML,
+        <!DOCTYPE html>
+        <html lang="en">
+          <head>{{ seo_head }}<style>{{ data.resume.css | raw }}</style></head>
+          <body><div class="paper">{{ data.resume.body | raw }}</div><a href="/">Home</a></body>
+        </html>
+        HTML
+      }
+      files.each do |relative, body|
+        path = File.join(dir, relative)
+        Dir.mkdir_p(File.dirname(path))
+        File.write(path, body)
+      end
+
+      build_io, build_err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::Build.call(["--strict", "--minify"], dir, build_io, build_err).should eq(0)
+      build_err.to_s.should be_empty
+
+      check_io, check_err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::Check.call(["--strict"], dir, check_io, check_err).should eq(0)
+      check_io.to_s.should contain("No problems found.")
+
+      pp_hash = Plombir::Assets::Fingerprint.hash8("fake-jpeg-bytes")
+      svg_hash = Plombir::Assets::Fingerprint.hash8("<svg></svg>")
+
+      home = File.read(File.join(dir, "dist", "index.html"))
+      home.should contain(%(property="og:image" content="https://jkgadirli.dev/assets/images/pp.#{pp_hash}.jpeg"))
+      home.should contain(%(rel="me" href="https://mastodon.social/@subhanqedirli"))
+      home.should contain(%(src="/assets/images/plombir.#{svg_hash}.svg" class="mark"))
+      home.should contain("<span>Crystal / CLI</span>")
+      home.should contain("Crystal, TypeScript")
+      home.should contain("<p>Omicron / Self-employed / Remote</p>")
+
+      resume = File.read(File.join(dir, "dist", "resume", "index.html"))
+      resume.should contain("<style>.paper h1 { color: #111; }</style>")
+      resume.should contain("<div class=\"paper\"><h1>Subhan Gadirli</h1></div>")
+    end
+  end
+
   it "builds 200 pages within the 1s budget" do
     with_tempdir do |dir|
       layouts = File.join(dir, "layouts")

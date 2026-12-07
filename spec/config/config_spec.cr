@@ -87,7 +87,8 @@ describe Plombir::Config do
     end
 
     it "loads redirects and rejects blank or non-string entries" do
-      config = Plombir::Config.parse("redirects:\n  /old/: /new/\n")
+      config = Plombir::Config.parse("site:\n  image: /assets/images/pp.jpeg\nredirects:\n  /old/: /new/\n")
+      config.site.image.should eq("/assets/images/pp.jpeg")
       config.redirects.should eq({"/old/" => "/new/"})
       config.warnings.should be_empty
 

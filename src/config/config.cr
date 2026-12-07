@@ -33,8 +33,9 @@ module Plombir
       getter title : String
       getter description : String
       getter url : String
+      getter image : String
 
-      def initialize(@title : String = "", @description : String = "", @url : String = "")
+      def initialize(@title : String = "", @description : String = "", @url : String = "", @image : String = "")
       end
     end
 
@@ -150,8 +151,9 @@ module Plombir
       title = string(section, "site.title", file) || ""
       description = string(section, "site.description", file) || ""
       url = string(section, "site.url", file) || ""
-      warn_unknown(section, %w[title description url], "site.", file, warnings)
-      Site.new(title, description, url.rstrip("/"))
+      image = string(section, "site.image", file) || ""
+      warn_unknown(section, %w[title description url image], "site.", file, warnings)
+      Site.new(title, description, url.rstrip("/"), image.strip)
     end
 
     private def self.parse_build(hash : Hash(YAML::Any, YAML::Any), file : String, warnings : Array(String)) : Build

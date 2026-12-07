@@ -22,9 +22,10 @@ Title is `Page | Site`, deduped when both match, `Untitled` when both
 are empty. Description falls back frontmatter → excerpt (collapsed,
 160 chars) → site description; missing everywhere omits the tag.
 Canonical, `og:url`, sitemap locations, and feed links are absolute
-with `site.url`, site-relative without it. `image:` frontmatter feeds
-`og:image` (fingerprinted images resolve through the manifest —
-prefer `/images/…` or `https://…` paths).
+with `site.url`, site-relative without it. `image:` frontmatter (falling
+back to `site.image` in `plombir.yml`) feeds `og:image` (fingerprinted
+images resolve through the manifest — prefer `/assets/images/…` or
+`https://…` paths).
 
 Set `site.url` in `plombir.yml` (no trailing slash — the loader
 strips it) or `check` will flag it:

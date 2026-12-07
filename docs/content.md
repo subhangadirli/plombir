@@ -193,9 +193,11 @@ stringify. The directory is optional — absent means no vars.
 
 Bad YAML/JSON or unsupported deep shapes (nested arrays like `- - a`)
 fail with `file` + key path + fix; two files sharing a basename fail
-fast. Grouped section lists (`- title: Section` with `items:` containing
-flat `{title, url}` rows) are supported for multi-section sidebars.
-`dev` full-rebuilds on `_data/` changes and reloads data fresh on tiered
+fast. Grouped lists of objects support scalar fields, nested flat
+sub-objects (flattened with dot keys like `project.logo.src`), string
+lists (`project.tags`, `group.items`), and flat-map lists (`sec.items`)
+for sidebars, project cards, timelines, and skill groups. `dev`
+full-rebuilds on `_data/` changes and reloads data fresh on tiered
 rebuilds.
 
 ## Previous / Next navigation

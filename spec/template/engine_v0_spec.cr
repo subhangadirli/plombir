@@ -497,13 +497,32 @@ describe Plombir::Template::EngineV0 do
           {"title" => "One", "url" => "/one/"},
           {"title" => "Two", "url" => "/two/"},
         ],
-      } of String => (String | Array(Hash(String, String))),
+      } of String => Plombir::Template::EngineV0::GroupValue,
     ]
     context = {"data.sidebar" => sidebar} of String => Plombir::Template::EngineV0::Value
     template = "{% for sec in data.sidebar %}<h3>{{ sec.title }}</h3>{% for item in sec.items %}<a href=\"{{ item.url }}\">{{ item.title }}</a>{% end %}{% end %}"
 
     Plombir::Template::EngineV0.render(template, context).should eq(
       "<h3>Start</h3><a href=\"/one/\">One</a><a href=\"/two/\">Two</a>"
+    )
+  end
+
+  it "binds forloop metadata and supports join and raw filters" do
+    context = {
+      "meta"   => ["Part-time", "Remote & Async"],
+      "markup" => "<strong>Trusted</strong>",
+    } of String => Plombir::Template::EngineV0::Value
+
+    loop_tpl = "{% for item in meta %}{% if forloop.first == \"false\" %} / {% end %}{{ forloop.index }}/{{ forloop.length }}:{{ item }}{% if forloop.last %}!{% end %}{% end %}"
+    Plombir::Template::EngineV0.render(loop_tpl, context).should eq(
+      "1/2:Part-time / 2/2:Remote &amp; Async!"
+    )
+
+    Plombir::Template::EngineV0.render("{{ meta | join: \" · \" }}", context).should eq(
+      "Part-time · Remote &amp; Async"
+    )
+    Plombir::Template::EngineV0.render("{{ markup }}|{{ markup | raw }}", context).should eq(
+      "&lt;strong&gt;Trusted&lt;/strong&gt;|<strong>Trusted</strong>"
     )
   end
 end
