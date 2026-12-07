@@ -24,10 +24,10 @@
 
 ---
 
-Plombir combines Jekyll-style simplicity (Markdown, frontmatter, layouts,
-convention over configuration) with a modern content model, compiled to a
-single native binary. No Node.js required. Also listed on
-[Shardbox](https://shardbox.org/shards/plombir).
+Plain Markdown in, pure static HTML out. Plombir pairs convention-first
+authoring (frontmatter, typed collections, layouts, and layered themes) with
+native Crystal speed in a single binary — zero Node.js required. Also listed
+on [Shardbox](https://shardbox.org/shards/plombir).
 
 Licensed under the **Mozilla Public License 2.0 (MPL-2.0)**. See `LICENSE`.
 
