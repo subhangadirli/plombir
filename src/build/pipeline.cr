@@ -371,6 +371,7 @@ module Plombir
         vars["taxonomy.slug"] = page.slug
         vars["taxonomy.items"] = page.items
         vars["taxonomy.terms"] = page.terms
+        vars["toc"] = [] of Hash(String, String)
         content_data.each { |key, value| vars[key] = value }
         file = "taxonomy:#{page.route.url}"
         Renderer::Page.render_file("", page.layout, context.layouts_dir, vars, file, nil, partials, components, manifest)
@@ -442,7 +443,8 @@ module Plombir
       # *content_data* carries `data.*` + `site.data.*` vars (empty
       # without `_data/`).
       def self.render_one(entry : Entry, route : Router::Route, context : Context, collections : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, partials : Renderer::Page::Partials? = nil, components : Renderer::Page::Components? = nil, assets : Hash(String, String) = {} of String => String, missing : Array(String) = [] of String, paginator : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value) : String
-        body = Markdown.render(entry.document.body)
+        rendered_md = Markdown.render_with_toc(entry.document.body)
+        body = rendered_md.html
         vars = Renderer::Page::Context.new
         slug = Router.slugify(File.basename(entry.page.relative_path, ".md"))
         vars["title"] = entry.document.title(slug)
@@ -450,6 +452,7 @@ module Plombir
         vars["date"] = format_date(entry.document.date(entry.page.mtime))
         vars["tags"] = entry.document.tags
         vars["url"] = route.url
+        vars["toc"] = rendered_md.toc_rows
         vars["site.title"] = context.site.title
         vars["site.description"] = context.site.description
         vars["site.url"] = context.site.url

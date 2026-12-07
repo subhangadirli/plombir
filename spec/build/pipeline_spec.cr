@@ -367,6 +367,23 @@ describe Plombir::Build::Pipeline do
       minified.should contain("<main>")
     end
   end
+  it "exposes toc rows for h2-h4 headings in layouts" do
+    with_tempdir do |dir|
+      root = write_site(dir, {
+        "content/guide.md"     => "# Guide\n\n## Install\n\n### Podman\n\nBody.\n",
+        "layouts/default.html" => %q({% if toc %}<nav>{% for h in toc %}<a href="#{{ h.id }}" data-level="{{ h.level }}">{{ h.text }}</a>{% end %}</nav>{% end %}<main>{{ content }}</main>) + "\n",
+      })
+
+      Plombir::Build::Pipeline.run(Plombir::Build::Context.new(root))
+
+      html = File.read(File.join(root, "dist", "guide", "index.html"))
+      html.should contain(%(<a href="#install" data-level="2">Install</a>))
+      html.should contain(%(<a href="#podman" data-level="3">Podman</a>))
+      html.should contain(%(<h2 id="install">Install</h2>))
+      html.should contain(%(<h3 id="podman">Podman</h3>))
+    end
+  end
+
   describe ".collection_vars" do
     it "exposes collections newest-first by effective date" do
       with_tempdir do |dir|

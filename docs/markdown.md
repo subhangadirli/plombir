@@ -1,17 +1,28 @@
 # Markdown
 
-Plombir renders a CommonMark-ish subset with a small built-in
-renderer (no dependencies — see `adr/001-markdown-renderer.md`).
-Anything below renders; anything else passes through as plain text.
+Plombir renders a documentation-ready CommonMark/GFM subset with a
+zero-dependency built-in renderer (see `adr/001-markdown-renderer.md`
+and `adr/012-docs-markdown.md`).
 
 Supported:
 
-- Headings (`#`–`######`), paragraphs, blank-line separated blocks.
-- Emphasis: `**bold**`, `*italic*`, `` `inline code` ``.
-- Links: `[text](/url/)`. Images: `![alt](/assets/i.png)`.
-- Lists: `-`/`*` unordered, `1.` ordered (nesting included).
-- Blockquotes (`> …`), fenced code blocks (``` with optional
-  language class), horizontal rules (`---` on its own line).
+- Headings (`#`–`######`): `h2`–`h6` automatically get unique `id`
+  slugs (`setup`, `setup-2`, …) for deep linking; `h2`–`h4` headings
+  are exposed to layouts as `toc` (`page.toc`) with `id`, `text`, and
+  `level` keys.
+- Paragraphs and horizontal rules (`---`, `***`, `___`).
+- Inline formatting: `**bold**`, `*italic*`, `~~strikethrough~~`,
+  `` `inline code` `` (including multi-backtick spans),
+  `[links](/url/)`, `![images](/assets/i.png)`.
+- Lists: `-`/`*`/`+` unordered, `1.` ordered, nested sub-lists, and
+  task lists (`- [ ]` / `- [x]`).
+- GFM tables with optional `:---`, `:---:`, and `---:` column
+  alignment.
+- Blockquotes (`> …`, including multi-paragraph blocks) and
+  GitHub-style callouts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`,
+  `> [!WARNING]`, `> [!CAUTION]`, with optional custom titles).
+- Fenced code blocks (`` ``` `` or `~~~`, preserving internal blank
+  lines, optional language class, and optional `title="filename"`).
 
 Notes:
 
@@ -20,4 +31,4 @@ Notes:
 - The first `# heading` becomes the page `title` when frontmatter
   has none (see `content.md`).
 - `<!--more-->` splits the excerpt (see `content.md`); everything
-  else is a normal comment in the output only with `--minify` off.
+  else stays escaped in the rendered body.
