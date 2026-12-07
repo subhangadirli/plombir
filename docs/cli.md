@@ -113,4 +113,4 @@ needs attention.
 ## `plombir version`
 
 Print the version plus the baked-in commit
-(`plombir 1.1.5 (336e3d4)`; `plombir --version` and `-V` work too).
+(`plombir 1.2.0 (336e3d4)`; `plombir --version` and `-V` work too).
