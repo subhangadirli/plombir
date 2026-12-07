@@ -103,6 +103,32 @@ describe Plombir::Assets::Pipeline do
       File.read(File.join(output, second.files["style.css"])).should contain(%(url("/assets/fonts/brand.#{font_hash_2}.woff2")))
     end
   end
+
+  it "layers theme assets under site assets with site overrides and cross-layer CSS url() rewriting" do
+    with_tempdir do |dir|
+      theme = write_assets(File.join(dir, "theme"), {
+        "assets/fonts/inter.woff2" => "theme-font",
+        "assets/theme.css"         => %(@font-face { src: url("/assets/fonts/inter.woff2"); }\n),
+        "assets/override.css"      => "body { color: gray; }\n",
+      })
+      site = write_assets(File.join(dir, "site"), {
+        "assets/override.css" => %(@font-face { src: url("/assets/fonts/inter.woff2"); } body { color: blue; }\n),
+      })
+      output = File.join(site, "dist")
+
+      result = Plombir::Assets::Pipeline.run(site, output, theme)
+      font_hash = Plombir::Assets::Fingerprint.hash8("theme-font")
+
+      result.files.has_key?("fonts/inter.woff2").should be_true
+      result.files.has_key?("theme.css").should be_true
+      result.files.has_key?("override.css").should be_true
+
+      override_css = File.read(File.join(output, result.files["override.css"]))
+      override_css.should contain("color: blue")
+      override_css.should_not contain("color: gray")
+      override_css.should contain(%(url("/assets/fonts/inter.#{font_hash}.woff2")))
+    end
+  end
 end
 
 private def write_assets(root : String, files : Hash(String, String)) : String

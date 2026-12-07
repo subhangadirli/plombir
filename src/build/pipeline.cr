@@ -37,6 +37,8 @@ module Plombir
       getter future : Bool
       getter sorts : Hash(String, String)
       getter redirects : Hash(String, String)
+      getter theme_dir : String?
+      getter theme_config : Hash(YAML::Any, YAML::Any)
 
       def initialize(
         @root : String = Dir.current,
@@ -49,6 +51,8 @@ module Plombir
         @future : Bool = false,
         @sorts : Hash(String, String) = {} of String => String,
         @redirects : Hash(String, String) = {} of String => String,
+        @theme_dir : String? = nil,
+        @theme_config : Hash(YAML::Any, YAML::Any) = {} of YAML::Any => YAML::Any,
       )
       end
 
@@ -70,6 +74,26 @@ module Plombir
 
       def assets_dir : String
         File.join(@root, "assets")
+      end
+
+      def theme_layouts_dir : String?
+        @theme_dir.try { |dir| File.join(dir, "layouts") }
+      end
+
+      def theme_components_dir : String?
+        @theme_dir.try { |dir| File.join(dir, "components") }
+      end
+
+      def theme_public_dir : String?
+        @theme_dir.try { |dir| File.join(dir, "public") }
+      end
+
+      def public_dirs : Array(String)
+        dirs = [public_dir]
+        if theme_public = theme_public_dir
+          dirs << theme_public
+        end
+        dirs
       end
 
       # Absolute path of the output directory.
@@ -147,11 +171,12 @@ module Plombir
         taxo = build_taxonomy(entries, routes, context, extras)
         redirects = build_redirects(entries, routes, extras, taxo, context.redirects)
         content_data = Content::Data.load(context.root)
+        theme_vars = Theme::Manifest.load_vars(context.theme_dir, context.theme_config)
         navigation = build_navigation(entries, routes, collections, content_data)
         prepare_output(context)
         assets = process_assets(context)
         warnings = assets.warnings.dup
-        render_all(entries, routes, context, assets.files, warnings, collections, extras, taxo, content_data, navigation)
+        render_all(entries, routes, context, assets.files, warnings, collections, extras, taxo, content_data, navigation, theme_vars)
         write_seo_files(entries, routes, context, extras, taxo)
         write_search_index(entries, routes, context, extras, taxo)
         Router::Redirects.write(context.output_dir, redirects, context.site.url)
@@ -259,9 +284,10 @@ module Plombir
       # `Router::Conflict`.
       def self.build_taxonomy(entries : Array(Entry), routes : Hash(String, Router::Route), context : Context, extras : Array(Extra) = [] of Extra) : Array(TaxoPage)
         layouts = context.layouts_dir
+        theme_layouts = context.theme_layouts_dir
         wants = {
-          "tags"       => {File.file?(File.join(layouts, "tag.html")), File.file?(File.join(layouts, "tags.html"))},
-          "categories" => {File.file?(File.join(layouts, "category.html")), File.file?(File.join(layouts, "categories.html"))},
+          "tags"       => {!Renderer::Page.find_layout_path("tag", layouts, theme_layouts).nil?, !Renderer::Page.find_layout_path("tags", layouts, theme_layouts).nil?},
+          "categories" => {!Renderer::Page.find_layout_path("category", layouts, theme_layouts).nil?, !Renderer::Page.find_layout_path("categories", layouts, theme_layouts).nil?},
         }
         return [] of TaxoPage unless wants.values.any? { |(term, index)| term || index }
 
@@ -352,15 +378,16 @@ module Plombir
         taxo : Array(TaxoPage) = [] of TaxoPage,
         content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value,
         navigation : Hash(String, Content::Navigation::Neighbors) = {} of String => Content::Navigation::Neighbors,
+        theme_vars : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value,
       ) : Nil
-        partials = Renderer::Page.partial_sources(context.layouts_dir)
-        components = Renderer::Page.component_sources(context.components_dir)
+        partials = Renderer::Page.partial_sources(context.layouts_dir, context.theme_layouts_dir)
+        components = Renderer::Page.component_sources(context.components_dir, context.theme_components_dir)
         first_vars = page_one_vars(entries, routes, collections)
         entries.each do |entry|
           route = routes[entry.page.relative_path]
           missing = [] of String
           paginator = first_vars[entry.page.relative_path]? || {} of String => Renderer::Page::Value
-          html = render_one(entry, route, context, collections, partials, components, manifest, missing, paginator, content_data, navigation[route.url]?)
+          html = render_one(entry, route, context, collections, partials, components, manifest, missing, paginator, content_data, navigation[route.url]?, theme_vars)
           missing.each do |reference|
             warnings << "#{entry.page.relative_path} references missing asset #{reference.inspect} — add it under assets/ (fingerprinted) or public/ (as-is)."
           end
@@ -371,7 +398,7 @@ module Plombir
         end
         extras.each do |extra|
           missing = [] of String
-          html = render_one(extra.entry, extra.route, context, collections, partials, components, manifest, missing, extra.vars, content_data)
+          html = render_one(extra.entry, extra.route, context, collections, partials, components, manifest, missing, extra.vars, content_data, nil, theme_vars)
           missing.each do |reference|
             warnings << "#{extra.entry.page.relative_path} references missing asset #{reference.inspect} — add it under assets/ (fingerprinted) or public/ (as-is)."
           end
@@ -381,7 +408,11 @@ module Plombir
           File.write(destination, html)
         end
         taxo.each do |page|
-          html = render_taxonomy(page, context, partials, components, manifest, content_data)
+          missing = [] of String
+          html = render_taxonomy(page, context, partials, components, manifest, missing, content_data, theme_vars)
+          missing.each do |reference|
+            warnings << "taxonomy:#{page.route.url} references missing asset #{reference.inspect} — add it under assets/ (fingerprinted) or public/ (as-is)."
+          end
           html = Utils::Html.minify(html) if context.minify
           destination = File.join(context.output_dir, page.route.output_path)
           Dir.mkdir_p(File.dirname(destination))
@@ -392,7 +423,7 @@ module Plombir
       # Renders one taxonomy archive (term or index) inside its dedicated
       # layout with `taxonomy.*` vars plus standard `title/url/site.*/seo_head`.
       # *content_data* carries `data.*` vars like content pages get.
-      private def self.render_taxonomy(page : TaxoPage, context : Context, partials : Renderer::Page::Partials, components : Renderer::Page::Components, manifest : Hash(String, String), content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value) : String
+      private def self.render_taxonomy(page : TaxoPage, context : Context, partials : Renderer::Page::Partials, components : Renderer::Page::Components, manifest : Hash(String, String), missing : Array(String) = [] of String, content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value, theme_vars : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value) : String
         vars = Renderer::Page::Context.new
         vars["title"] = page.title
         vars["description"] = ""
@@ -412,9 +443,13 @@ module Plombir
         vars["taxonomy.items"] = page.items
         vars["taxonomy.terms"] = page.terms
         vars["toc"] = [] of Hash(String, String)
+        theme_vars.each { |key, value| vars[key] = value }
         content_data.each { |key, value| vars[key] = value }
         file = "taxonomy:#{page.route.url}"
-        Renderer::Page.render_file("", page.layout, context.layouts_dir, vars, file, nil, partials, components, manifest)
+        rendered = Renderer::Page.render_file("", page.layout, context.layouts_dir, vars, file, nil, partials, components, manifest, context.theme_layouts_dir, context.theme_components_dir)
+        rewritten = Assets::Rewrite.rewrite(rendered, manifest, context.public_dirs)
+        missing.concat(rewritten.missing)
+        rewritten.html
       end
 
       # Builds page-1 `paginator.*` vars for paginated entries.
@@ -520,7 +555,7 @@ module Plombir
       # `paginator.*` vars for paginated listings (empty otherwise);
       # *content_data* carries `data.*` + `site.data.*` vars (empty
       # without `_data/`).
-      def self.render_one(entry : Entry, route : Router::Route, context : Context, collections : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, partials : Renderer::Page::Partials? = nil, components : Renderer::Page::Components? = nil, assets : Hash(String, String) = {} of String => String, missing : Array(String) = [] of String, paginator : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value, neighbors : Content::Navigation::Neighbors? = nil) : String
+      def self.render_one(entry : Entry, route : Router::Route, context : Context, collections : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, partials : Renderer::Page::Partials? = nil, components : Renderer::Page::Components? = nil, assets : Hash(String, String) = {} of String => String, missing : Array(String) = [] of String, paginator : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value, neighbors : Content::Navigation::Neighbors? = nil, theme_vars : Hash(String, Content::Data::Value)? = nil) : String
         rendered_md = Markdown.render_with_toc(entry.document.body)
         body = rendered_md.html
         vars = Renderer::Page::Context.new
@@ -541,12 +576,14 @@ module Plombir
         vars["site.url"] = context.site.url
         vars["site.image"] = context.site.image
         vars["seo_head"] = seo_head(entry, route, slug, context.site, assets)
+        effective_theme = theme_vars || Theme::Manifest.load_vars(context.theme_dir, context.theme_config)
+        effective_theme.each { |key, value| vars[key] = value }
         collections.each { |key, value| vars[key] = value }
         content_data.each { |key, value| vars[key] = value }
         paginator.each { |key, value| vars[key] = value }
         layout_line = entry.document.data.has_key?("layout") ? entry.document.line_of("layout") : nil
-        rendered = Renderer::Page.render_file(body, entry.document.layout, context.layouts_dir, vars, entry.page.relative_path, layout_line, partials, components, assets)
-        rewritten = Assets::Rewrite.rewrite(rendered, assets, context.public_dir)
+        rendered = Renderer::Page.render_file(body, entry.document.layout, context.layouts_dir, vars, entry.page.relative_path, layout_line, partials, components, assets, context.theme_layouts_dir, context.theme_components_dir)
+        rewritten = Assets::Rewrite.rewrite(rendered, assets, context.public_dirs)
         missing.concat(rewritten.missing)
         rewritten.html
       end
@@ -649,15 +686,17 @@ module Plombir
       # `public/` wins collisions (with a warning carried on the
       # `Result`).
       def self.process_assets(context : Context) : Assets::Pipeline::Result
-        Assets::Pipeline.run(context.root, context.output_dir)
+        Assets::Pipeline.run(context.root, context.output_dir, context.theme_dir)
       end
 
       # Copies `public/` as-is, last, merging file-by-file so it wins
       # over generated files (fingerprinted assets, HTML) on collision.
-      # A top-level `cp_r` would nest (`dist/assets/assets/…`) once the
-      # asset stage created `dist/assets/`; the recursive merge keeps
-      # `public/assets/style.css → dist/assets/style.css` exact.
+      # When a theme is active, its `public/` copies first so site
+      # `public/` files override theme files cleanly.
       def self.copy_public(context : Context) : Nil
+        if theme_public = context.theme_public_dir
+          copy_tree(theme_public, context.output_dir) if Dir.exists?(theme_public)
+        end
         public = context.public_dir
         return unless Dir.exists?(public)
         copy_tree(public, context.output_dir)
@@ -689,6 +728,9 @@ module Plombir
           "assets"    => context.assets_dir,
           "public"    => context.public_dir,
         }
+        if theme_dir = context.theme_dir
+          watched["theme"] = theme_dir
+        end
         watched.each do |label, dir|
           target = File.expand_path(dir)
           next unless target == expanded || target.starts_with?(expanded + File::SEPARATOR)

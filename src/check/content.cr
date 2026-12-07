@@ -8,10 +8,11 @@ module Plombir
       # Parses all pages (drafts included — they ship with `--drafts`),
       # returning one issue per problem. Never raises for project
       # problems; only for I/O failures outside the site's control.
-      def self.check(root : String) : Array(Issue)
+      def self.check(root : String, theme_dir : String? = nil) : Array(Issue)
         issues = [] of Issue
         layouts_dir = File.join(root, "layouts")
-        available = Renderer::Page.available_layouts(layouts_dir)
+        theme_layouts = theme_dir.try { |dir| File.join(dir, "layouts") }
+        available = Renderer::Page.available_layouts(layouts_dir, theme_layouts)
 
         Content.discover(root, drafts: true).each do |page|
           begin
@@ -31,8 +32,8 @@ module Plombir
             next
           end
 
-          layout_path = File.join(layouts_dir, "#{document.layout}.html")
-          unless File.file?(layout_path)
+          layout_path = Renderer::Page.find_layout_path(document.layout, layouts_dir, theme_layouts)
+          unless layout_path
             hint = available.empty? ? "Create layouts/ with a default.html layout." : "Available layouts: #{available.join(", ")}. Create the missing file or fix the `layout:` key."
             issues << Issue.new(Severity::Error, SECTION, page.relative_path, "Unknown layout #{document.layout.inspect}.", hint, document.line_of("layout"))
             next

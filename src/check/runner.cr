@@ -15,20 +15,37 @@ module Plombir
       # Checks the site at *root* under *config*, returning every issue
       # in section order. Never touches the site's own `dist/`.
       def self.check(root : String, config : Config::Config) : Array(Issue)
-        issues = ContentCheck.check(root)
+        theme_dir = begin
+          Theme::Resolver.resolve(root, config)
+        rescue ex : Theme::Error
+          return [Issue.new(Severity::Error, "Content", "plombir.yml", ex.message.to_s, "Fix the theme configuration and rerun `plombir check`.")]
+        end
+
+        issues = ContentCheck.check(root, theme_dir)
         issues.concat(RoutesCheck.check(root))
         return issues if issues.any?(&.error?)
 
         tmp = File.join(Dir.tempdir, "plombir-check-#{Random::Secure.hex(8)}")
         Dir.mkdir_p(tmp)
         begin
-          context = Build::Context.new(root, tmp, false, config.schemas, config.permalink_patterns, config.site, sorts: config.collection_sorts, redirects: config.redirects)
+          context = Build::Context.new(
+            root,
+            tmp,
+            false,
+            config.schemas,
+            config.permalink_patterns,
+            config.site,
+            sorts: config.collection_sorts,
+            redirects: config.redirects,
+            theme_dir: theme_dir,
+            theme_config: config.theme_config
+          )
           Build::Pipeline.run(context)
           issues.concat(LinksCheck.check(tmp))
           issues.concat(AssetsCheck.check(tmp))
           issues.concat(SeoCheck.check(tmp, config.site.url))
           issues.concat(SearchCheck.check(tmp, config.site.url))
-        rescue ex : Build::Error | Frontmatter::Error | Router::Conflict | Router::InvalidRedirect | Renderer::LayoutNotFound | Content::Data::Error
+        rescue ex : Build::Error | Frontmatter::Error | Router::Conflict | Router::InvalidRedirect | Renderer::LayoutNotFound | Content::Data::Error | Theme::Error
           issues << Issue.new(Severity::Error, "Content", "<build>", "Build failed during check: #{ex.message}", "Fix the error above and rerun `plombir check`.")
         ensure
           FileUtils.rm_rf(tmp)
