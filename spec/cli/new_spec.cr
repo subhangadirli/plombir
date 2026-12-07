@@ -60,4 +60,22 @@ describe Plombir::CLI::New do
       code.should eq(1)
     end
   end
+
+  it "creates a docs site via --template docs and rejects unknown templates" do
+    with_tempdir do |dir|
+      io = IO::Memory.new
+      error = IO::Memory.new
+
+      code = Plombir::CLI::New.call(["my-docs", "--template", "docs"], dir, io, error)
+
+      code.should eq(0)
+      error.to_s.should be_empty
+      File.exists?(File.join(dir, "my-docs", "_data", "sidebar.yml")).should be_true
+      File.exists?(File.join(dir, "my-docs", "layouts", "doc.html")).should be_true
+
+      bad_err = IO::Memory.new
+      Plombir::CLI::New.call(["other", "--template", "nope"], dir, IO::Memory.new, bad_err).should eq(2)
+      bad_err.to_s.should contain("Unknown template")
+    end
+  end
 end

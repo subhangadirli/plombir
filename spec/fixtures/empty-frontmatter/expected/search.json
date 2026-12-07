@@ -4,20 +4,26 @@
     "title": "Hello",
     "excerpt": "No frontmatter here.",
     "date": "2026-09-13",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "Hello No frontmatter here."
   },
   {
     "url": "/naked/",
     "title": "naked",
     "excerpt": "Just text, no heading.",
     "date": "2026-09-13",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "Just text, no heading."
   },
   {
     "url": "/posts/plain/",
     "title": "Plain post",
     "excerpt": "Body without metadata.",
     "date": "2026-09-13",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "Plain post Body without metadata."
   }
 ]

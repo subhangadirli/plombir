@@ -12,9 +12,13 @@ and their documents are sorted (collections by name, documents by
 path), so iteration is deterministic. Drafts (`draft: true` or
 `_`-prefixed paths) are excluded unless the caller opts in.
 
-In layouts, `collections.<name>` is a list of rows newest-first by
-effective date, each with `title`, `url`, `excerpt`, and `date`
-(`YYYY-MM-DD`):
+In layouts, `collections.<name>` is a list of rows sorted by the
+collection's configured `sort:` (default `date-desc`: newest-first by
+effective date; also `date-asc`, `order`, or `title` — see `config.md`),
+each with `title`, `url`, `excerpt`, `date` (`YYYY-MM-DD`), plus any
+custom scalar frontmatter fields (e.g. `order`, `section`, `badge`).
+Custom frontmatter fields on the current page are also exposed directly
+as `{{ field }}` and `{{ page.field }}`.
 
 ```html
 {% for post in collections.posts %}<a href="{{ post.url }}">{{ post.title }}</a>{% end %}
@@ -41,6 +45,8 @@ deliberate and documented in code.
 | `paginate` | int > 0 | unset (no pagination) |
 | `paginate_collection` | string | `"posts"` |
 | `paginate_path` | string with `:num` | `"<page_url>page/:num/"` |
+| `redirect_from` | string or list of paths | `[]` (emits static redirect pages) |
+| `prev` / `next` | URL string or `false` | auto (sidebar / collection order) |
 
 Tags and categories strip whitespace and drop empties in both forms. Invalid values
 fail with the field, the received source line, and the expectation:
@@ -185,10 +191,24 @@ stringify. The directory is optional — absent means no vars.
 <p>{{ data.authors.lead.name }} / {{ site.data.authors.lead.name }}</p>
 ```
 
-Bad YAML/JSON or deep shapes (nested arrays, maps with array
-values) fail with `file` + key path + fix; two files sharing a
-basename fail fast. `dev` full-rebuilds on `_data/` changes and
-reloads data fresh on tiered rebuilds.
+Bad YAML/JSON or unsupported deep shapes (nested arrays like `- - a`)
+fail with `file` + key path + fix; two files sharing a basename fail
+fast. Grouped section lists (`- title: Section` with `items:` containing
+flat `{title, url}` rows) are supported for multi-section sidebars.
+`dev` full-rebuilds on `_data/` changes and reloads data fresh on tiered
+rebuilds.
+
+## Previous / Next navigation
+
+Pages expose `prev.title`, `prev.url`, `next.title`, and `next.url`
+(`""` when absent, falsy in `{% if prev.url %}`). Precedence:
+
+1. `_data/sidebar.{yml,yaml,json}` reading order (flattened across
+   grouped sections) when the page URL appears in the sidebar.
+2. Adjacent items in the page's non-root collection using its configured
+   `sort:` order.
+3. Explicit per-page `prev:` / `next:` frontmatter overrides (a target
+   URL string, or `false` to hide the link).
 
 ## Check
 

@@ -43,6 +43,7 @@ Zero to deployed site:
 
 ```bash
 plombir new my-site
+# or: plombir new my-docs --template docs
 cd my-site
 plombir dev       # live preview at http://localhost:3000
 plombir build     # static HTML -> dist/

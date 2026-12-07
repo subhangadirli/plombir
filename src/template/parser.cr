@@ -115,10 +115,8 @@ module Plombir
         end
 
         private def parse_if(opening : Lexer::Token) : AST::If
-          condition = opening.value.lchop("if").strip
-          unless Parser.name?(condition)
-            fail(opening.line, opening.column, Errors.if_message(@file, opening.line, opening.column))
-          end
+          raw_condition = opening.value.lchop("if").strip
+          condition, comparison = parse_condition(raw_condition, opening, elsif_branch: false)
           @pos += 1
           enter_nesting(opening)
           body = parse_list
@@ -148,16 +146,62 @@ module Plombir
             fail(opening.line, opening.column, Errors.unterminated_message(@file, opening.line, opening.column))
           end
           @pos += 1
-          AST::If.new(condition, body, elsifs, else_body, opening.line, opening.column)
+          AST::If.new(condition, body, elsifs, else_body, opening.line, opening.column, comparison)
         end
 
         private def parse_elsif(opening : Lexer::Token) : AST::ElsifBranch
-          condition = opening.value.lchop("elsif").strip
-          unless Parser.name?(condition)
-            fail(opening.line, opening.column, Errors.elsif_message(@file, opening.line, opening.column))
-          end
+          raw_condition = opening.value.lchop("elsif").strip
+          condition, comparison = parse_condition(raw_condition, opening, elsif_branch: true)
           @pos += 1
-          AST::ElsifBranch.new(condition, parse_list, opening.line, opening.column)
+          AST::ElsifBranch.new(condition, parse_list, opening.line, opening.column, comparison)
+        end
+
+        # Parses either a single lookup (`draft`) or an equality check
+        # (`item.url == url`, `h.level == "2"`, `layout != "home"`).
+        private def parse_condition(raw : String, opening : Lexer::Token, elsif_branch : Bool) : Tuple(String, AST::Comparison?)
+          if parts = split_comparison(raw)
+            left, op, right = parts
+            unless Parser.name?(left)
+              fail_condition(opening, elsif_branch)
+            end
+            if literal = unquoted(right)
+              return {left, AST::Comparison.new(op, literal, true)}
+            elsif Parser.name?(right)
+              return {left, AST::Comparison.new(op, right, false)}
+            else
+              fail_condition(opening, elsif_branch)
+            end
+          end
+
+          unless Parser.name?(raw)
+            fail_condition(opening, elsif_branch)
+          end
+          {raw, nil}
+        end
+
+        private def split_comparison(raw : String) : Tuple(String, String, String)?
+          quote : Char? = nil
+          i = 0
+          while i < raw.size - 1
+            ch = raw[i]
+            if quote
+              quote = nil if ch == quote
+            elsif ch == '"' || ch == '\''
+              quote = ch
+            elsif (ch == '=' || ch == '!') && raw[i + 1] == '='
+              op = raw[i, 2]
+              left = raw[0...i].strip
+              right = raw[(i + 2)..].strip
+              return {left, op, right}
+            end
+            i += 1
+          end
+          nil
+        end
+
+        private def fail_condition(opening : Lexer::Token, elsif_branch : Bool) : NoReturn
+          msg = elsif_branch ? Errors.elsif_message(@file, opening.line, opening.column) : Errors.if_message(@file, opening.line, opening.column)
+          fail(opening.line, opening.column, msg)
         end
 
         private def parse_include(opening : Lexer::Token) : AST::Include

@@ -22,13 +22,13 @@ module Plombir
         tmp = File.join(Dir.tempdir, "plombir-check-#{Random::Secure.hex(8)}")
         Dir.mkdir_p(tmp)
         begin
-          context = Build::Context.new(root, tmp, false, config.schemas, config.permalink_patterns, config.site)
+          context = Build::Context.new(root, tmp, false, config.schemas, config.permalink_patterns, config.site, sorts: config.collection_sorts, redirects: config.redirects)
           Build::Pipeline.run(context)
           issues.concat(LinksCheck.check(tmp))
           issues.concat(AssetsCheck.check(tmp))
           issues.concat(SeoCheck.check(tmp, config.site.url))
           issues.concat(SearchCheck.check(tmp, config.site.url))
-        rescue ex : Build::Error | Frontmatter::Error | Router::Conflict | Renderer::LayoutNotFound | Content::Data::Error
+        rescue ex : Build::Error | Frontmatter::Error | Router::Conflict | Router::InvalidRedirect | Renderer::LayoutNotFound | Content::Data::Error
           issues << Issue.new(Severity::Error, "Content", "<build>", "Build failed during check: #{ex.message}", "Fix the error above and rerun `plombir check`.")
         ensure
           FileUtils.rm_rf(tmp)

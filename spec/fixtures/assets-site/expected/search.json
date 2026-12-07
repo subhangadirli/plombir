@@ -4,20 +4,26 @@
     "title": "Asset Fixture Home",
     "excerpt": "![Logo](/assets/images/logo.png)\n\nBuilt with fingerprinted assets.",
     "date": "2026-09-13",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "Asset Fixture Home Built with fingerprinted assets."
   },
   {
     "url": "/about/",
     "title": "About Assets",
     "excerpt": "Unreferenced font files still ship in `dist/assets/`.",
     "date": "2026-09-12",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "About Assets Unreferenced font files still ship in dist/assets/."
   },
   {
     "url": "/posts/first/",
     "title": "First Post",
     "excerpt": "A post so the feed and sitemap have something to list.",
     "date": "2026-09-10",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "First Post A post so the feed and sitemap have something to list."
   }
 ]

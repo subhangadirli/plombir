@@ -472,4 +472,38 @@ describe Plombir::Template::EngineV0 do
 
     ex.message.to_s.should contain("{% for item in list %}")
   end
+
+  it "evaluates == and != comparisons against variables and literals" do
+    context = {
+      "url"   => "/docs/install/",
+      "level" => "3",
+      "items" => [
+        {"title" => "Start", "url" => "/docs/start/"},
+        {"title" => "Install", "url" => "/docs/install/"},
+      ],
+    } of String => Plombir::Template::EngineV0::Value
+
+    template = "{% for item in items %}<a href=\"{{ item.url }}\"{% if item.url == url %} class=\"active\"{% end %}>{{ item.title }}</a>{% end %}{% if level != \"2\" %}sub{% end %}"
+    out = Plombir::Template::EngineV0.render(template, context)
+
+    out.should eq("<a href=\"/docs/start/\">Start</a><a href=\"/docs/install/\" class=\"active\">Install</a>sub")
+  end
+
+  it "loops over grouped nested data structures" do
+    sidebar = [
+      {
+        "title" => "Start",
+        "items" => [
+          {"title" => "One", "url" => "/one/"},
+          {"title" => "Two", "url" => "/two/"},
+        ],
+      } of String => (String | Array(Hash(String, String))),
+    ]
+    context = {"data.sidebar" => sidebar} of String => Plombir::Template::EngineV0::Value
+    template = "{% for sec in data.sidebar %}<h3>{{ sec.title }}</h3>{% for item in sec.items %}<a href=\"{{ item.url }}\">{{ item.title }}</a>{% end %}{% end %}"
+
+    Plombir::Template::EngineV0.render(template, context).should eq(
+      "<h3>Start</h3><a href=\"/one/\">One</a><a href=\"/two/\">Two</a>"
+    )
+  end
 end

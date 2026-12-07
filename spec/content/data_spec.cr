@@ -38,6 +38,30 @@ describe Plombir::Content::Data do
     end
   end
 
+  it "loads grouped section lists with nested item maps" do
+    with_tempdir do |dir|
+      data = File.join(dir, "_data")
+      Dir.mkdir_p(data)
+      File.write(File.join(data, "sidebar.yml"), <<-YAML)
+      - title: Quick Start
+        items:
+          - title: Install
+            url: /docs/install/
+      - title: Reference
+        items:
+          - title: Config
+            url: /docs/config/
+      YAML
+
+      vars = Plombir::Content::Data.load(dir)
+      groups = vars["data.sidebar"].as(Array(Plombir::Content::Data::GroupRow))
+
+      groups.size.should eq(2)
+      groups.first["title"].should eq("Quick Start")
+      groups.first["items"].as(Array(Hash(String, String))).first["url"].should eq("/docs/install/")
+    end
+  end
+
   it "rejects deep shapes with file and key" do
     with_tempdir do |dir|
       data = File.join(dir, "_data")

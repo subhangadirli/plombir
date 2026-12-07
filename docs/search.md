@@ -2,9 +2,11 @@
 
 Every build emits a `search.json` index at the output root covering
 every HTML route — content pages, pagination siblings, taxonomy
-archives — with `url`, `title`, `excerpt`, `date`, and `tags`.
-Fresh scaffolds also ship a `/search/` page that filters the index
-as you type. No server, no configuration, no JavaScript on any
+archives — with `url`, `title`, `excerpt`, `date`, `tags`, `headings`
+(`h2`–`h4` section titles), and `body` (plain-text full content, capped
+at 8,000 characters per page). Fresh scaffolds also ship a `/search/`
+page that ranks title/heading matches above body matches and displays
+matching snippets. No server, no configuration, no JavaScript on any
 other page.
 
 ## The index
@@ -28,9 +30,11 @@ the query — shareable links work. Without JavaScript, a note
 points back to the home page instead of a dead form.
 
 The script fetches `../search.json` (one request), matches every
-query word case-insensitively against title + excerpt + tags, and
-shows the first 20 hits. To customize: edit the layout like any
-other — the index schema is the contract (`docs/adr/011-search.md`).
+query word case-insensitively against `title`, `headings`, `tags`,
+`excerpt`, and `body`, ranks title/heading hits first, and shows the
+top 20 hits with context snippets. To customize: edit the layout like
+any other — the index schema is the contract (`docs/adr/011-search.md`,
+`docs/adr/015-fulltext-search.md`).
 
 Sites built before search landed get both pieces by adding the two
 files; no pipeline or config change needed.

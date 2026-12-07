@@ -7,13 +7,17 @@ Global flags (accepted before the command): `--help` / `-h`,
 Exit codes: `0` ok · `1` user/project error (with a fix hint) ·
 `2` usage error. Errors never print stack traces.
 
-## `plombir new <name>`
+## `plombir new <name> [--template default|docs]`
 
-Create a minimal site that builds with zero configuration. `<name>`
-may be a plain directory name or a relative/absolute path.
+Create a minimal site that builds with zero configuration, or pass
+`--template docs` (`-t docs`) for a technical documentation starter
+(collapsible multi-section sidebar, TOC, prev/next links, dark/light
+theme, copyable highlighted code blocks, full-text search, and redirects).
+`<name>` may be a plain directory name or a relative/absolute path.
 
 ```bash
 plombir new my-site
+plombir new my-docs --template docs
 plombir new /tmp/my-site
 ```
 

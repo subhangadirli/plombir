@@ -118,25 +118,61 @@ module Plombir
               </noscript>
               <ul id="results"></ul>
               <script>
-                // Filters the build-time search.json index as you type.
-                // No requests beyond the one index fetch; nothing to configure.
+                // Full-text filter over the build-time search.json index.
+                // Ranks title/heading hits above body hits and shows a matching snippet.
                 var input = document.getElementById("q");
                 var list = document.getElementById("results");
                 var pages = [];
-                function matches(page, query) {
-                  var hay = (page.title + " " + page.excerpt + " " + page.tags.join(" ")).toLowerCase();
-                  return query.split(" ").every(function (word) { return hay.indexOf(word) !== -1; });
+                function score(page, words) {
+                  var title = (page.title || "").toLowerCase();
+                  var headings = (page.headings || []).join(" ").toLowerCase();
+                  var tags = (page.tags || []).join(" ").toLowerCase();
+                  var body = ((page.excerpt || "") + " " + (page.body || "")).toLowerCase();
+                  var hay = title + " " + headings + " " + tags + " " + body;
+                  if (!words.every(function (w) { return hay.indexOf(w) !== -1; })) return 0;
+                  var pts = 1;
+                  words.forEach(function (w) {
+                    if (title.indexOf(w) !== -1) pts += 10;
+                    if (headings.indexOf(w) !== -1) pts += 5;
+                    if (tags.indexOf(w) !== -1) pts += 3;
+                  });
+                  return pts;
+                }
+                function snippet(page, words) {
+                  var src = page.body || page.excerpt || "";
+                  if (!src) return "";
+                  var lower = src.toLowerCase();
+                  var pos = -1;
+                  for (var i = 0; i < words.length; i++) {
+                    var idx = lower.indexOf(words[i]);
+                    if (idx !== -1 && (pos === -1 || idx < pos)) pos = idx;
+                  }
+                  if (pos === -1) return src.slice(0, 140);
+                  var start = Math.max(0, pos - 40);
+                  var out = src.slice(start, start + 140).trim();
+                  return (start > 0 ? "..." : "") + out + (start + 140 < src.length ? "..." : "");
                 }
                 function render(query) {
                   list.innerHTML = "";
-                  if (!query) return;
-                  var words = query.toLowerCase();
-                  pages.filter(function (page) { return matches(page, words); }).slice(0, 20).forEach(function (page) {
+                  var words = query.trim().toLowerCase().split(/s+/).filter(Boolean);
+                  if (!words.length) return;
+                  var hits = pages.map(function (page) { return { page: page, score: score(page, words) }; })
+                    .filter(function (entry) { return entry.score > 0; })
+                    .sort(function (a, b) { return b.score - a.score; })
+                    .slice(0, 20);
+                  hits.forEach(function (entry) {
+                    var page = entry.page;
                     var item = document.createElement("li");
                     var link = document.createElement("a");
                     link.href = page.url;
                     link.textContent = page.title;
                     item.appendChild(link);
+                    var text = snippet(page, words);
+                    if (text) {
+                      var p = document.createElement("p");
+                      p.textContent = text;
+                      item.appendChild(p);
+                    }
                     list.appendChild(item);
                   });
                   if (!list.children.length) {

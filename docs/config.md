@@ -32,10 +32,19 @@ collections:
   `:slug`, `:title` (slugified). Unknown tokens fail the build
   naming the valid set. A per-page `permalink: /custom/url/`
   frontmatter value wins over the pattern (see `content.md`).
+- `collections.<name>.sort`: ordering for `collections.<name>`
+  rows and collection-backed prev/next links. One of `date-desc`
+  (default), `date-asc`, `order` (ascending numeric `order:` or
+  `sidebar_order:` frontmatter), or `title` (alphabetical).
 - `collections.<name>.schema`: field rules
   (`{type:, required:}`), types `string`, `date`, `number`,
   `bool`, `string[]`. Violations fail the build together, each
   with `file:line` (see `content.md`).
+- `redirects`: optional mapping of old URL paths to destination URLs
+  (internal paths or external `https://...` URLs), emitting zero-JS
+  static HTML redirect pages excluded from `sitemap.xml` and `search.json`
+  (see `adr/016-redirects.md`). Per-page `redirect_from:` frontmatter
+  works alongside it.
 
 ## Precedence
 

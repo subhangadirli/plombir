@@ -14,10 +14,12 @@ module Plombir
     module EngineV0
       # Values a layout can interpolate. Contexts stay flat: dotted
       # names such as `page.title` are plain keys populated by the
-      # caller. Collection rows are string maps under flat
-      # `collections.<name>` keys; looping is the only way to read
-      # them — direct interpolation raises a helpful error.
-      alias Value = String | Array(String) | Array(Hash(String, String)) | Bool | Nil
+      # caller. Collection rows and grouped data rows (e.g., sidebar
+      # sections with nested `items`) are looped via `{% for %}` —
+      # direct interpolation raises a helpful error.
+      alias LeafRow = Hash(String, String)
+      alias GroupRow = Hash(String, String | Array(LeafRow))
+      alias Value = String | Array(String) | Array(LeafRow) | Array(GroupRow) | Bool | Nil
       alias Context = Hash(String, Value)
 
       # Partial sources for `{% include %}`: basename → template
@@ -72,9 +74,9 @@ module Plombir
           when AST::Variable
             out << resolve(node.name, node.filters, context, scope, file, lines, node.line, node.column, call_site, assets)
           when AST::If
-            if truthy?(lookup(node.condition, context, scope))
+            if eval_condition(node.condition, node.comparison, context, scope)
               out << render_nodes(node.body, context, scope, file, lines, includes, components, stack, call_site, assets)
-            elsif branch = node.elsifs.find { |candidate| truthy?(lookup(candidate.condition, context, scope)) }
+            elsif branch = node.elsifs.find { |candidate| eval_condition(candidate.condition, candidate.comparison, context, scope) }
               out << render_nodes(branch.body, context, scope, file, lines, includes, components, stack, call_site, assets)
             else
               out << render_nodes(node.else_body, context, scope, file, lines, includes, components, stack, call_site, assets)
@@ -87,10 +89,16 @@ module Plombir
                 child[node.item] = element
                 out << render_nodes(node.body, context, child, file, lines, includes, components, stack, call_site, assets)
               end
-            elsif rows = collection.as?(Array(Hash(String, String)))
+            elsif rows = collection.as?(Array(LeafRow))
               windowed(rows, node.limit, node.offset).each do |row|
                 child = scope.dup
                 row.each { |key, val| child["#{node.item}.#{key}"] = val }
+                out << render_nodes(node.body, context, child, file, lines, includes, components, stack, call_site, assets)
+              end
+            elsif groups = collection.as?(Array(GroupRow))
+              windowed(groups, node.limit, node.offset).each do |group|
+                child = scope.dup
+                group.each { |key, val| child["#{node.item}.#{key}"] = val }
                 out << render_nodes(node.body, context, child, file, lines, includes, components, stack, call_site, assets)
               end
             end
@@ -204,7 +212,7 @@ module Plombir
             Errors.fail(file, lines, line, column, Errors.prop_message(file, line, column, site[0], name, site[1]))
           end
         end
-        if value.is_a?(Array(Hash(String, String)))
+        if value.is_a?(Array(LeafRow)) || value.is_a?(Array(GroupRow))
           Errors.fail(file, lines, line, column, Errors.collection_message(file, line, column, name))
         end
         return scalar(name, value) if filters.empty?
@@ -236,6 +244,7 @@ module Plombir
         return "" if value.nil?
         return value ? "true" : "false" if value.is_a?(Bool)
         return value.join(", ") if value.is_a?(Array(String))
+        return "" if value.is_a?(Array(LeafRow)) || value.is_a?(Array(GroupRow))
         value.as(String)
       end
 
@@ -336,6 +345,14 @@ module Plombir
 
       private def self.raw?(name : String) : Bool
         name == "content" || name == "seo_head" || name.ends_with?(".content")
+      end
+
+      private def self.eval_condition(condition : String, comparison : AST::Comparison?, context : Context, scope : Context) : Bool
+        lhs = lookup(condition, context, scope)
+        return truthy?(lhs) if comparison.nil?
+        left = scalar_string(lhs)
+        right = comparison.literal ? comparison.right : scalar_string(lookup(comparison.right, context, scope))
+        comparison.operator == "==" ? (left == right) : (left != right)
       end
 
       private def self.truthy?(value : Value) : Bool

@@ -114,6 +114,12 @@ module Plombir
         merged
       end
 
+      # Returns optional `redirect_from:` paths as a normalized list
+      # (scalar string or YAML list — see ADR-016).
+      def redirect_from : Array(String)
+        list_field("redirect_from")
+      end
+
       # Returns whether the page is a draft (`draft: true`).
       # Underscore paths are handled by `Plombir::Content.discover`.
       #
@@ -185,6 +191,96 @@ module Plombir
           return stripped if !stripped.empty? && stripped.includes?(":num")
         end
         raise Error.new(@file, key_line("paginate_path"), paginate_path_message)
+      end
+
+      # Keys owned by built-in pipeline/template derivations; custom
+      # frontmatter forwarding never overwrites these.
+      RESERVED_KEYS = Set{
+        "title", "description", "date", "tags", "categories", "category",
+        "layout", "draft", "permalink", "excerpt", "paginate",
+        "paginate_collection", "paginate_path", "content", "seo_head",
+        "url", "toc", "prev", "next", "redirect_from",
+      }
+
+      # Returns non-reserved custom frontmatter fields formatted for
+      # template variables (strings, booleans, stringified numbers,
+      # and string arrays). Nested mappings and nulls are skipped.
+      def custom_vars : Hash(String, String | Array(String) | Bool)
+        vars = {} of String => (String | Array(String) | Bool)
+        @data.each do |key, value|
+          next if RESERVED_KEYS.includes?(key)
+          next unless key.matches?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
+          raw = value.raw
+          case raw
+          when String
+            vars[key] = raw
+          when Bool
+            vars[key] = raw
+          when Int, Float
+            vars[key] = raw.to_s
+          when Array
+            items = value.as_a
+            if items.all? { |entry| entry.raw.is_a?(String | Int64 | Float64 | Bool) }
+              vars[key] = items.map { |entry| entry.as_s? || entry.to_s }
+            end
+          end
+        end
+        vars
+      end
+
+      # Returns non-reserved custom scalar frontmatter fields as strings
+      # for `collections.<name>` row maps (e.g. `order`, `section`, `badge`).
+      def scalar_fields : Hash(String, String)
+        fields = {} of String => String
+        @data.each do |key, value|
+          next if RESERVED_KEYS.includes?(key)
+          next unless key.matches?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
+          raw = value.raw
+          case raw
+          when String
+            fields[key] = raw
+          when Bool
+            fields[key] = raw ? "true" : "false"
+          when Int, Float
+            fields[key] = raw.to_s
+          end
+        end
+        fields
+      end
+
+      # Numeric sort order from `order:` (or `sidebar_order:`), or `nil`
+      # when unset or non-numeric.
+      def order : Float64?
+        raw_val = @data["order"]? || @data["sidebar_order"]?
+        return nil if raw_val.nil? || raw_val.raw.nil?
+        if int_val = raw_val.as_i?
+          return int_val.to_f64
+        end
+        if float_val = raw_val.as_f?
+          return float_val
+        end
+        if text = raw_val.as_s?
+          return text.strip.to_f64?
+        end
+        nil
+      end
+
+      # Reads an optional `prev:` / `next:` frontmatter override:
+      # `nil` (key absent — use automatic navigation), `false` (explicitly
+      # hidden), or a normalized target URL string.
+      def nav_override(key : String) : String | Bool | Nil
+        value = @data[key]?
+        return nil if value.nil? || value.raw.nil?
+        if (bool = value.as_bool?) == false
+          return false
+        end
+        if text = value.as_s?
+          stripped = text.strip
+          return false if stripped.downcase == "false"
+          return nil if stripped.empty?
+          return stripped
+        end
+        nil
       end
 
       # First `#`-style heading in the body, or `nil` when there is none.

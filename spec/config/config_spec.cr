@@ -74,6 +74,26 @@ describe Plombir::Config do
       expect_raises(Plombir::Config::Error, "invalid YAML") do
         Plombir::Config.parse("site:\n  title: [oops\n")
       end
+      expect_raises(Plombir::Config::Error, "unknown value \"random\"") do
+        Plombir::Config.parse("collections:\n  docs:\n    sort: random\n")
+      end
+    end
+
+    it "loads collection sort modes" do
+      config = Plombir::Config.parse("collections:\n  docs:\n    sort: order\n  posts:\n    sort: date-asc\n")
+
+      config.collection_sorts.should eq({"docs" => "order", "posts" => "date-asc"})
+      config.warnings.should be_empty
+    end
+
+    it "loads redirects and rejects blank or non-string entries" do
+      config = Plombir::Config.parse("redirects:\n  /old/: /new/\n")
+      config.redirects.should eq({"/old/" => "/new/"})
+      config.warnings.should be_empty
+
+      expect_raises(Plombir::Config::Error, "must not be blank") do
+        Plombir::Config.parse("redirects:\n  /old/: \" \"\n")
+      end
     end
   end
 
