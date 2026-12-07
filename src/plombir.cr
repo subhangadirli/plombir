@@ -75,7 +75,7 @@ require "./cli/help"
 require "./cli/new"
 
 module Plombir
-  VERSION = "1.1.5"
+  VERSION = "1.2.0"
 
   # Short git SHA baked in at compile time (`--version` reports it);
   # "unknown" when built outside a git checkout (e.g. source tarball).
