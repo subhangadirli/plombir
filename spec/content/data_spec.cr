@@ -62,6 +62,34 @@ describe Plombir::Content::Data do
     end
   end
 
+  it "loads object lists containing string arrays and nested flat sub-objects (YAML and JSON)" do
+    with_tempdir do |dir|
+      data = File.join(dir, "_data")
+      Dir.mkdir_p(data)
+      File.write(File.join(data, "projects.yml"), <<-YAML)
+      - title: plombir
+        logo:
+          src: /assets/logos/plombir.svg
+          mode: mark
+        tags:
+          - Crystal
+          - CLI
+      YAML
+      File.write(File.join(data, "skills.json"), %([{"label": "Languages", "items": ["Crystal", "TypeScript"]}]))
+
+      vars = Plombir::Content::Data.load(dir)
+      projects = vars["data.projects"].as(Array(Plombir::Content::Data::GroupRow))
+      projects.first["title"].should eq("plombir")
+      projects.first["logo.src"].should eq("/assets/logos/plombir.svg")
+      projects.first["logo.mode"].should eq("mark")
+      projects.first["tags"].as(Array(String)).should eq(["Crystal", "CLI"])
+
+      skills = vars["data.skills"].as(Array(Plombir::Content::Data::GroupRow))
+      skills.first["label"].should eq("Languages")
+      skills.first["items"].as(Array(String)).should eq(["Crystal", "TypeScript"])
+    end
+  end
+
   it "rejects deep shapes with file and key" do
     with_tempdir do |dir|
       data = File.join(dir, "_data")

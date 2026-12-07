@@ -31,16 +31,28 @@ module Plombir
             next
           end
 
-          unless File.file?(File.join(layouts_dir, "#{document.layout}.html"))
+          layout_path = File.join(layouts_dir, "#{document.layout}.html")
+          unless File.file?(layout_path)
             hint = available.empty? ? "Create layouts/ with a default.html layout." : "Available layouts: #{available.join(", ")}. Create the missing file or fix the `layout:` key."
             issues << Issue.new(Severity::Error, SECTION, page.relative_path, "Unknown layout #{document.layout.inspect}.", hint, document.line_of("layout"))
+            next
           end
 
-          if document.body.strip.empty?
+          if document.body.strip.empty? && layout_uses_content?(layout_path)
             issues << Issue.new(Severity::Warning, SECTION, page.relative_path, "Empty body — the page renders chrome with no content.", "Add Markdown below the frontmatter, or delete the page.")
           end
         end
         issues
+      end
+
+      # True when the page's layout references `{{ content }}` (or
+      # `{{ page.content }}`). Data-driven layouts that render solely from
+      # `_data/` and includes intentionally take empty Markdown bodies.
+      private def self.layout_uses_content?(layout_path : String) : Bool
+        body = Frontmatter.parse(File.read(layout_path), layout_path).body
+        body.matches?(/\{\{\s*(?:page\.)?content\b/)
+      rescue Frontmatter::Error | IO::Error
+        true
       end
     end
   end

@@ -14,13 +14,13 @@ describe Plombir::Content::Navigation do
           {"title" => "Quick Start", "url" => "/docs/quick-start/"},
           {"title" => "Install", "url" => "/docs/install/"},
         ],
-      } of String => (String | Array(Hash(String, String))),
+      } of String => Plombir::Content::Data::GroupValue,
       {
         "title" => "Self-Hosting",
         "items" => [
           {"title" => "Podman", "url" => "/docs/podman/"},
         ],
-      } of String => (String | Array(Hash(String, String))),
+      } of String => Plombir::Content::Data::GroupValue,
     ]
     data = {"data.sidebar" => sidebar} of String => Plombir::Content::Data::Value
 

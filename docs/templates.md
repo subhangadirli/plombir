@@ -40,12 +40,15 @@ kept (`date: "a|b"`).
 | `slugify` | none | `{{ title \| slugify }}` (same definition as routing slugs) |
 | `jsonify` | none | `{{ tags \| jsonify }}` (emits a JSON value, never escaped) |
 | `asset_url` | none | `{{ cover \| asset_url }}` (fingerprinted URL from the asset manifest, `/assets/…` fallback) |
+| `join` | optional separator, default `", "` | `{{ entry.meta \| join: " / " }}` (joins string lists, output escaped) |
+| `raw` | none | `{{ data.resume.body \| raw }}` (explicit unescaped HTML/CSS/SVG output) |
 
 Escaping: `{{ title }}` escapes by default and filtered output keeps
 that rule — unless the value is a raw slot (`content`, `*.content`)
-or the chain contains `| escape` / `| jsonify` (already safe). So
-`{{ title | truncate: 5 }}` escapes once, `{{ title | escape }}`
-escapes exactly once, and `{{ content | strip_html }}` stays raw.
+or the chain contains `| escape` / `| jsonify` / `| raw` (already safe
+or explicitly raw). So `{{ title | truncate: 5 }}` escapes once,
+`{{ title | escape }}` escapes exactly once, and
+`{{ content | strip_html }}` stays raw.
 
 Static asset references need no helper: any absolute `/assets/…`
 `src`/`href` in layouts, components, or content is rewritten to its
@@ -85,10 +88,13 @@ right.
 `limit:N` caps rows, `offset:N` skips first (`{% for tag in tags
 offset:1 %}`); either order, each at most once. The item binds one
 scalar per iteration, or one row's `item.key` entries for
-`collections.*` rows. Looping a missing collection renders nothing;
-interpolating one directly (`{{ collections.posts }}`) is an error
-with the loop spelling. Paginated listings loop `paginator.items`
-instead (see `content.md` + `adr/007-pagination.md`).
+`collections.*` and `_data/` rows. Inside every loop, `forloop.first`,
+`forloop.last` (`Bool`), `forloop.index` (1-based), `forloop.index0`
+(0-based), and `forloop.length` are bound automatically. Looping a
+missing collection renders nothing; interpolating one directly
+(`{{ collections.posts }}`) is an error with the loop spelling.
+Paginated listings loop `paginator.items` instead (see `content.md` +
+`adr/007-pagination.md`).
 
 ## Includes
 
@@ -387,6 +393,8 @@ Available filters:
   slugify
   jsonify
   asset_url
+  join
+  raw
 
 
 1 │ {{ title | truncatee }}

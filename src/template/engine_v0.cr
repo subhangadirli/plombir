@@ -18,7 +18,8 @@ module Plombir
       # sections with nested `items`) are looped via `{% for %}` —
       # direct interpolation raises a helpful error.
       alias LeafRow = Hash(String, String)
-      alias GroupRow = Hash(String, String | Array(LeafRow))
+      alias GroupValue = String | Array(String) | Array(LeafRow)
+      alias GroupRow = Hash(String, GroupValue)
       alias Value = String | Array(String) | Array(LeafRow) | Array(GroupRow) | Bool | Nil
       alias Context = Hash(String, Value)
 
@@ -84,20 +85,26 @@ module Plombir
           when AST::For
             collection = lookup(node.collection, context, scope)
             if list = collection.as?(Array(String))
-              windowed(list, node.limit, node.offset).each do |element|
+              items = windowed(list, node.limit, node.offset)
+              items.each_with_index do |element, idx|
                 child = scope.dup
+                bind_forloop(child, idx, items.size)
                 child[node.item] = element
                 out << render_nodes(node.body, context, child, file, lines, includes, components, stack, call_site, assets)
               end
             elsif rows = collection.as?(Array(LeafRow))
-              windowed(rows, node.limit, node.offset).each do |row|
+              items = windowed(rows, node.limit, node.offset)
+              items.each_with_index do |row, idx|
                 child = scope.dup
+                bind_forloop(child, idx, items.size)
                 row.each { |key, val| child["#{node.item}.#{key}"] = val }
                 out << render_nodes(node.body, context, child, file, lines, includes, components, stack, call_site, assets)
               end
             elsif groups = collection.as?(Array(GroupRow))
-              windowed(groups, node.limit, node.offset).each do |group|
+              items = windowed(groups, node.limit, node.offset)
+              items.each_with_index do |group, idx|
                 child = scope.dup
+                bind_forloop(child, idx, items.size)
                 group.each { |key, val| child["#{node.item}.#{key}"] = val }
                 out << render_nodes(node.body, context, child, file, lines, includes, components, stack, call_site, assets)
               end
@@ -110,6 +117,14 @@ module Plombir
         end
 
         out.to_s
+      end
+
+      private def self.bind_forloop(scope : Context, index : Int32, total : Int32) : Nil
+        scope["forloop.first"] = (index == 0)
+        scope["forloop.last"] = (index == total - 1)
+        scope["forloop.index"] = (index + 1).to_s
+        scope["forloop.index0"] = index.to_s
+        scope["forloop.length"] = total.to_s
       end
 
       private def self.lookup(name : String, context : Context, scope : Context) : Value
@@ -218,10 +233,11 @@ module Plombir
         return scalar(name, value) if filters.empty?
         text = scalar_string(value)
         filters.each do |filter|
-          text = apply_filter(filter, filter.name == "jsonify" ? value : text, file, lines, line, column, assets)
+          input = (filter.name == "jsonify" || filter.name == "join") ? value : text
+          text = apply_filter(filter, input, file, lines, line, column, assets)
           value = text
         end
-        raw?(name) || filters.any? { |filter| filter.name == "escape" || filter.name == "jsonify" } ? text : escape(text)
+        raw?(name) || filters.any? { |filter| filter.name == "escape" || filter.name == "jsonify" || filter.name == "raw" } ? text : escape(text)
       end
 
       private def self.bound?(name : String, context : Context, scope : Context) : Bool
@@ -260,6 +276,10 @@ module Plombir
         when "slugify"    then Utils.slugify(scalar_string(value))
         when "jsonify"    then value.to_json
         when "asset_url"  then Assets::Rewrite.asset_url(scalar_string(value), assets)
+        when "join"
+          sep = filter.arg.nil? ? ", " : filter.arg.not_nil!
+          value.is_a?(Array(String)) ? value.join(sep) : scalar_string(value)
+        when "raw" then scalar_string(value)
         else
           Errors.fail(file, lines, line, column, Errors.filter_message(file, line, column, filter.name))
         end

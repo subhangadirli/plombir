@@ -1,9 +1,10 @@
 # Plombir::Content::Data loads `_data/` files into template vars.
 #
 # `_data/<name>.{yml,yaml,json}` becomes `data.<name>.*` plus a
-# `site.data.<name>.*` alias (see ADR-009). Mappings flatten with
-# dots (`author.name`), sequences bind whole, scalars stringify —
-# everything the flat template engine already renders. The directory
+# `site.data.<name>.*` alias (see ADR-009, ADR-014, ADR-021). Mappings
+# flatten with dots (`author.name`), sequences bind whole for loops
+# (scalars, flat/nested-object maps, or grouped rows containing string
+# lists or nested flat-map lists), and scalars stringify. The directory
 # is optional; absent means no vars and byte-identical builds.
 #
 # ```
@@ -15,11 +16,12 @@ module Plombir
       # Template-ready values (same members as the engine's `Value`,
       # spelled locally so `content/` never imports the renderer).
       alias LeafRow = Hash(String, String)
-      alias GroupRow = Hash(String, String | Array(LeafRow))
+      alias GroupValue = String | Array(String) | Array(LeafRow)
+      alias GroupRow = Hash(String, GroupValue)
       alias Value = String | Array(String) | Array(LeafRow) | Array(GroupRow) | Bool | Nil
 
       # Raised when a data file cannot be parsed or holds shapes the
-      # engine cannot render (nested arrays, maps with array values).
+      # engine cannot render (e.g. deeply nested arrays).
       class Error < Exception
         getter file : String
 
@@ -81,9 +83,7 @@ module Plombir
           bind(key, yaml_array(node.as_a, key, file), vars)
         when Hash
           mapping = node.as_h
-          if mapping.empty?
-            return
-          end
+          return if mapping.empty?
           mapping.each do |raw_key, child|
             label = raw_key.as_s? || raw_key.to_s
             flatten_yaml(child, "#{key}.#{label}", file, vars)
@@ -93,40 +93,60 @@ module Plombir
         end
       end
 
-      # Converts a YAML sequence at *key* (scalars → strings, flat
-      # maps → stringified rows, grouped maps with nested lists of
-      # flat maps → `Array(GroupRow)` for multi-section navigation).
+      # Converts a YAML sequence at *key* (scalars → strings, flat/dotted
+      # maps → stringified rows, rich maps with string lists or nested
+      # flat-map lists → `Array(GroupRow)`).
       private def self.yaml_array(list : Array(YAML::Any), key : String, file : String) : Value
         return [] of String if list.empty?
         if list.all? { |entry| scalar_yaml?(entry) }
           return list.map { |entry| scalar_yaml_string(entry) }
         end
         if list.all? { |entry| flat_map_yaml?(entry) }
-          return list.map do |entry|
-            row = {} of String => String
-            entry.as_h.each { |k, v| row[k.as_s? || k.to_s] = scalar_yaml_string(v) }
-            row
-          end
+          return list.map { |entry| build_leaf_yaml(entry.as_h) }
         end
         if list.all? { |entry| group_map_yaml?(entry) }
-          return list.map do |entry|
-            row = {} of String => (String | Array(LeafRow))
-            entry.as_h.each do |k, v|
-              name = k.as_s? || k.to_s
-              if sub = v.as_a?
-                row[name] = sub.map do |child|
-                  leaf = {} of String => String
-                  child.as_h.each { |ck, cv| leaf[ck.as_s? || ck.to_s] = scalar_yaml_string(cv) }
-                  leaf
-                end
-              else
-                row[name] = scalar_yaml_string(v)
-              end
-            end
-            row
-          end
+          return list.map { |entry| build_group_yaml(entry.as_h) }
         end
         raise Error.new(file, shape_message(file, key))
+      end
+
+      private def self.build_leaf_yaml(mapping : Hash(YAML::Any, YAML::Any)) : LeafRow
+        row = LeafRow.new
+        flatten_leaf_yaml(mapping, "", row)
+        row
+      end
+
+      private def self.flatten_leaf_yaml(mapping : Hash(YAML::Any, YAML::Any), prefix : String, target : LeafRow) : Nil
+        mapping.each do |k, v|
+          name = k.as_s? || k.to_s
+          full = prefix.empty? ? name : "#{prefix}.#{name}"
+          if sub = v.as_h?
+            flatten_leaf_yaml(sub, full, target)
+          else
+            target[full] = scalar_yaml_string(v)
+          end
+        end
+      end
+
+      private def self.build_group_yaml(mapping : Hash(YAML::Any, YAML::Any)) : GroupRow
+        row = GroupRow.new
+        mapping.each do |k, v|
+          name = k.as_s? || k.to_s
+          if sub_list = v.as_a?
+            if sub_list.empty? || sub_list.all? { |item| scalar_yaml?(item) }
+              row[name] = sub_list.map { |item| scalar_yaml_string(item) }
+            else
+              row[name] = sub_list.map { |item| build_leaf_yaml(item.as_h) }
+            end
+          elsif sub_map = v.as_h?
+            flat = LeafRow.new
+            flatten_leaf_yaml(sub_map, name, flat)
+            flat.each { |fk, fv| row[fk] = fv }
+          else
+            row[name] = scalar_yaml_string(v)
+          end
+        end
+        row
       end
 
       private def self.scalar_yaml?(node : YAML::Any) : Bool
@@ -149,14 +169,16 @@ module Plombir
       private def self.flat_map_yaml?(node : YAML::Any) : Bool
         mapping = node.as_h?
         return false if mapping.nil?
-        mapping.values.all? { |child| scalar_yaml?(child) }
+        mapping.values.all? { |child| scalar_yaml?(child) || flat_map_yaml?(child) }
       end
 
       private def self.group_map_yaml?(node : YAML::Any) : Bool
         mapping = node.as_h?
         return false if mapping.nil?
         mapping.values.all? do |child|
-          scalar_yaml?(child) || (child.as_a?.try { |items| items.all? { |item| flat_map_yaml?(item) } } || false)
+          scalar_yaml?(child) ||
+            flat_map_yaml?(child) ||
+            (child.as_a?.try { |items| items.all? { |item| scalar_yaml?(item) } || items.all? { |item| flat_map_yaml?(item) } } || false)
         end
       end
 
@@ -191,30 +213,49 @@ module Plombir
           return list.map { |entry| scalar_json_string(entry) }
         end
         if list.all? { |entry| flat_map_json?(entry) }
-          return list.map do |entry|
-            row = {} of String => String
-            entry.as_h.each { |k, v| row[k] = scalar_json_string(v) }
-            row
-          end
+          return list.map { |entry| build_leaf_json(entry.as_h) }
         end
         if list.all? { |entry| group_map_json?(entry) }
-          return list.map do |entry|
-            row = {} of String => (String | Array(LeafRow))
-            entry.as_h.each do |k, v|
-              if sub = v.as_a?
-                row[k] = sub.map do |child|
-                  leaf = {} of String => String
-                  child.as_h.each { |ck, cv| leaf[ck] = scalar_json_string(cv) }
-                  leaf
-                end
-              else
-                row[k] = scalar_json_string(v)
-              end
-            end
-            row
-          end
+          return list.map { |entry| build_group_json(entry.as_h) }
         end
         raise Error.new(file, shape_message(file, key))
+      end
+
+      private def self.build_leaf_json(mapping : Hash(String, JSON::Any)) : LeafRow
+        row = LeafRow.new
+        flatten_leaf_json(mapping, "", row)
+        row
+      end
+
+      private def self.flatten_leaf_json(mapping : Hash(String, JSON::Any), prefix : String, target : LeafRow) : Nil
+        mapping.each do |k, v|
+          full = prefix.empty? ? k : "#{prefix}.#{k}"
+          if sub = v.as_h?
+            flatten_leaf_json(sub, full, target)
+          else
+            target[full] = scalar_json_string(v)
+          end
+        end
+      end
+
+      private def self.build_group_json(mapping : Hash(String, JSON::Any)) : GroupRow
+        row = GroupRow.new
+        mapping.each do |k, v|
+          if sub_list = v.as_a?
+            if sub_list.empty? || sub_list.all? { |item| scalar_json?(item) }
+              row[k] = sub_list.map { |item| scalar_json_string(item) }
+            else
+              row[k] = sub_list.map { |item| build_leaf_json(item.as_h) }
+            end
+          elsif sub_map = v.as_h?
+            flat = LeafRow.new
+            flatten_leaf_json(sub_map, k, flat)
+            flat.each { |fk, fv| row[fk] = fv }
+          else
+            row[k] = scalar_json_string(v)
+          end
+        end
+        row
       end
 
       private def self.scalar_json?(node : JSON::Any) : Bool
@@ -237,14 +278,16 @@ module Plombir
       private def self.flat_map_json?(node : JSON::Any) : Bool
         mapping = node.as_h?
         return false if mapping.nil?
-        mapping.values.all? { |child| scalar_json?(child) }
+        mapping.values.all? { |child| scalar_json?(child) || flat_map_json?(child) }
       end
 
       private def self.group_map_json?(node : JSON::Any) : Bool
         mapping = node.as_h?
         return false if mapping.nil?
         mapping.values.all? do |child|
-          scalar_json?(child) || (child.as_a?.try { |items| items.all? { |item| flat_map_json?(item) } } || false)
+          scalar_json?(child) ||
+            flat_map_json?(child) ||
+            (child.as_a?.try { |items| items.all? { |item| scalar_json?(item) } || items.all? { |item| flat_map_json?(item) } } || false)
         end
       end
 
@@ -253,7 +296,7 @@ module Plombir
           io << "✖ Invalid data file\n\n"
           io << file << "\n\n"
           io << "Key: " << key << "\n\n"
-          io << "Expected a string, bool, number, list of values, or list of {key: value} maps with scalar values.\n\n"
+          io << "Expected a string, bool, number, list of values, or list of maps with scalar, nested-object, string-list, or flat-map-list values.\n\n"
           io << "Example:\nnav:\n  - name: Home\n    url: /\n"
         end
       end

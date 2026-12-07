@@ -53,6 +53,16 @@ describe Plombir::Check::ContentCheck do
       issues.first.message.should contain("Empty body")
     end
   end
+
+  it "does not warn on empty bodies when the layout is data-driven (no content slot)" do
+    with_tempdir do |dir|
+      root = Plombir::Scaffold::Site.new("site", dir).create
+      File.write(File.join(root, "layouts", "resume.html"), "<main><h1>{{ title }}</h1></main>\n")
+      File.write(File.join(root, "content", "resume.md"), "---\ntitle: Resume\nlayout: resume\n---\n")
+
+      Plombir::Check::ContentCheck.check(root).should be_empty
+    end
+  end
 end
 
 describe Plombir::Check::RoutesCheck do

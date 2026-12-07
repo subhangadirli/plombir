@@ -402,7 +402,10 @@ module Plombir
         vars["site.title"] = context.site.title
         vars["site.description"] = context.site.description
         vars["site.url"] = context.site.url
-        vars["seo_head"] = Seo::Head.build(title: page.title, description: "", excerpt: "", image: nil, date: nil, collection: "", url: page.route.url, site: context.site)
+        vars["site.image"] = context.site.image
+        site_image = context.site.image.strip
+        resolved_image = site_image.empty? ? nil : Assets::Rewrite.asset_url(site_image, manifest)
+        vars["seo_head"] = Seo::Head.build(title: page.title, description: "", excerpt: "", image: resolved_image, date: nil, collection: "", url: page.route.url, site: context.site)
         vars["taxonomy.type"] = page.kind
         vars["taxonomy.name"] = page.name
         vars["taxonomy.slug"] = page.slug
@@ -536,6 +539,7 @@ module Plombir
         vars["site.title"] = context.site.title
         vars["site.description"] = context.site.description
         vars["site.url"] = context.site.url
+        vars["site.image"] = context.site.image
         vars["seo_head"] = seo_head(entry, route, slug, context.site, assets)
         collections.each { |key, value| vars[key] = value }
         content_data.each { |key, value| vars[key] = value }
@@ -555,6 +559,9 @@ module Plombir
       private def self.seo_head(entry : Entry, route : Router::Route, slug : String, site : Config::Site, manifest : Hash(String, String)) : String
         image = entry.document.string?("image").try(&.strip)
         image = nil if image.try(&.empty?)
+        if image.nil? && !site.image.strip.empty?
+          image = site.image.strip
+        end
         image = Assets::Rewrite.asset_url(image, manifest) if image
         Seo::Head.build(
           title: entry.document.title(slug),
