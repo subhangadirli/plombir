@@ -5,7 +5,7 @@
 ```bash
 sh install.sh                  # latest release -> ~/.local/bin
 sh install.sh --prefix /usr/local/bin   # system-wide (needs sudo)
-PLOMBIR_VERSION=v1.1.0 sh install.sh    # pin a release
+PLOMBIR_VERSION=v1.1.5 sh install.sh    # pin a release
 ```
 
 Or download `plombir-linux-x86_64.tar.gz` (`-aarch64` on ARM64
@@ -13,7 +13,7 @@ Linux, `plombir-macos-arm64.tar.gz` on Apple Silicon) from the
 [releases page](https://github.com/the-cry-labs/plombir/releases)
 yourself, extract `plombir`, and put it on your `PATH`. The binary
 is statically linked: zero runtime dependencies, any output of
-`plombir --version` names its commit (`plombir 1.1.0 (336e3d4)`).
+`plombir --version` names its commit (`plombir 1.1.5 (336e3d4)`).
 
 ## From source
 
