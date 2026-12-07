@@ -6,7 +6,7 @@ site:
 build:
   output: dist
 
-remote_theme: subhangadirli/bits-docs@v1.0.0
+remote_theme: subhangadirli/bits-docs@v1.0.1
 
 collections:
   docs:

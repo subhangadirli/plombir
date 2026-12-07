@@ -2,7 +2,7 @@
 
 This directory is the official Plombir documentation site, built with
 Plombir itself and styled with [Bits Docs](https://github.com/subhangadirli/bits-docs)
-(`remote_theme: subhangadirli/bits-docs@v1.0.0`).
+(`remote_theme: subhangadirli/bits-docs@v1.0.1`).
 
 > Architecture Decision Records stay in `docs/adr/` (outside `content/`).
 
