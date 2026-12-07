@@ -35,6 +35,7 @@ module Plombir
       getter site : Config::Site
       getter minify : Bool
       getter future : Bool
+      getter sorts : Hash(String, String)
 
       def initialize(
         @root : String = Dir.current,
@@ -45,6 +46,7 @@ module Plombir
         @site : Config::Site = Config::Site.new,
         @minify : Bool = false,
         @future : Bool = false,
+        @sorts : Hash(String, String) = {} of String => String,
       )
       end
 
@@ -138,14 +140,15 @@ module Plombir
         entries = discover(context)
         validate_schemas!(context, entries)
         routes = resolve(entries, context.patterns)
-        collections = collection_vars(entries, routes)
+        collections = collection_vars(entries, routes, context.sorts)
         extras = build_extras(entries, routes, collections)
         taxo = build_taxonomy(entries, routes, context, extras)
         content_data = Content::Data.load(context.root)
+        navigation = build_navigation(entries, routes, collections, content_data)
         prepare_output(context)
         assets = process_assets(context)
         warnings = assets.warnings.dup
-        render_all(entries, routes, context, assets.files, warnings, collections, extras, taxo, content_data)
+        render_all(entries, routes, context, assets.files, warnings, collections, extras, taxo, content_data, navigation)
         write_seo_files(entries, routes, context, extras, taxo)
         write_search_index(entries, routes, context, extras, taxo)
         copy_public(context)
@@ -315,6 +318,7 @@ module Plombir
         extras : Array(Extra),
         taxo : Array(TaxoPage) = [] of TaxoPage,
         content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value,
+        navigation : Hash(String, Content::Navigation::Neighbors) = {} of String => Content::Navigation::Neighbors,
       ) : Nil
         partials = Renderer::Page.partial_sources(context.layouts_dir)
         components = Renderer::Page.component_sources(context.components_dir)
@@ -323,7 +327,7 @@ module Plombir
           route = routes[entry.page.relative_path]
           missing = [] of String
           paginator = first_vars[entry.page.relative_path]? || {} of String => Renderer::Page::Value
-          html = render_one(entry, route, context, collections, partials, components, manifest, missing, paginator, content_data)
+          html = render_one(entry, route, context, collections, partials, components, manifest, missing, paginator, content_data, navigation[route.url]?)
           missing.each do |reference|
             warnings << "#{entry.page.relative_path} references missing asset #{reference.inspect} — add it under assets/ (fingerprinted) or public/ (as-is)."
           end
@@ -394,39 +398,76 @@ module Plombir
         vars
       end
 
-      # Builds the `collections.<name>` template vars: per-collection
-      # rows newest-first by effective date (explicit `date:`, else the
-      # file mtime per ADR-002) with title/url/excerpt/date. The Phase-3 stub for template
-      # listings — full query helpers arrive with the Phase-4 engine.
-      def self.collection_vars(entries : Array(Entry), routes : Hash(String, Router::Route)) : Hash(String, Renderer::Page::Value)
-        grouped = Hash(String, Array(Tuple(Time?, String, Hash(String, String)))).new do |hash, key|
-          hash[key] = [] of Tuple(Time?, String, Hash(String, String))
+      # Builds the `collections.<name>` template vars sorted by each
+      # collection's configured `sort:` (`date-desc` default, `date-asc`,
+      # `order`, or `title`). Each row includes `title`, `url`, `excerpt`,
+      # `date`, plus any custom scalar frontmatter fields.
+      def self.collection_vars(entries : Array(Entry), routes : Hash(String, Router::Route), sorts : Hash(String, String) = {} of String => String) : Hash(String, Renderer::Page::Value)
+        grouped = Hash(String, Array(Tuple(Time?, Float64?, String, String, Hash(String, String)))).new do |hash, key|
+          hash[key] = [] of Tuple(Time?, Float64?, String, String, Hash(String, String))
         end
         entries.each do |entry|
           relative = entry.page.relative_path
           slug = Router.slugify(File.basename(relative, ".md"))
+          title = entry.document.title(slug)
           date = entry.document.date(entry.page.mtime)
-          row = {
-            "title"   => entry.document.title(slug),
-            "url"     => routes[relative].url,
-            "excerpt" => Content::Document.excerpt(entry.document),
-            "date"    => date ? date.to_s("%Y-%m-%d") : "",
-          }
-          grouped[Content::Collection.collection_name(relative)] << {date, relative, row}
+          row = entry.document.scalar_fields
+          row["title"] = title
+          row["url"] = routes[relative].url
+          row["excerpt"] = Content::Document.excerpt(entry.document)
+          row["date"] = date ? date.to_s("%Y-%m-%d") : ""
+          grouped[Content::Collection.collection_name(relative)] << {date, entry.document.order, title, relative, row}
         end
 
         vars = {} of String => Renderer::Page::Value
         grouped.each do |name, list|
-          list.sort! do |(date_a, relative_a, _), (date_b, relative_b, _)|
-            dated = (date_a.nil? ? 1 : 0) <=> (date_b.nil? ? 1 : 0)
-            next dated unless dated == 0
-            recent = (date_b.try(&.to_unix) || 0_i64) <=> (date_a.try(&.to_unix) || 0_i64)
-            next recent unless recent == 0
-            relative_a <=> relative_b
+          mode = sorts[name]? || "date-desc"
+          list.sort! do |(date_a, order_a, title_a, relative_a, _), (date_b, order_b, title_b, relative_b, _)|
+            cmp = case mode
+                  when "order"
+                    ordered = (order_a.nil? ? 1 : 0) <=> (order_b.nil? ? 1 : 0)
+                    ordered != 0 ? ordered : ((order_a || 0.0) <=> (order_b || 0.0))
+                  when "title"
+                    title_a.downcase <=> title_b.downcase
+                  when "date-asc"
+                    dated = (date_a.nil? ? 1 : 0) <=> (date_b.nil? ? 1 : 0)
+                    dated != 0 ? dated : ((date_a.try(&.to_unix) || 0_i64) <=> (date_b.try(&.to_unix) || 0_i64))
+                  else
+                    dated = (date_a.nil? ? 1 : 0) <=> (date_b.nil? ? 1 : 0)
+                    dated != 0 ? dated : ((date_b.try(&.to_unix) || 0_i64) <=> (date_a.try(&.to_unix) || 0_i64))
+                  end
+            cmp != 0 ? cmp : (relative_a <=> relative_b)
           end
-          vars["collections.#{name}"] = list.map { |(_, _, row)| row }
+          vars["collections.#{name}"] = list.map { |(_, _, _, _, row)| row }
         end
         vars
+      end
+
+      # Builds sequential `prev.*` / `next.*` navigation neighbors for every page.
+      def self.build_navigation(
+        entries : Array(Entry),
+        routes : Hash(String, Router::Route),
+        collections : Hash(String, Renderer::Page::Value),
+        content_data : Hash(String, Content::Data::Value),
+      ) : Hash(String, Content::Navigation::Neighbors)
+        pages = entries.map do |entry|
+          relative = entry.page.relative_path
+          slug = Router.slugify(File.basename(relative, ".md"))
+          Content::Navigation::PageRef.new(
+            collection: Content::Collection.collection_name(relative),
+            title: entry.document.title(slug),
+            url: routes[relative].url,
+            prev_override: entry.document.nav_override("prev"),
+            next_override: entry.document.nav_override("next")
+          )
+        end
+        rows_by_collection = {} of String => Array(Hash(String, String))
+        collections.each do |key, value|
+          if rows = value.as?(Array(Hash(String, String)))
+            rows_by_collection[key] = rows
+          end
+        end
+        Content::Navigation.build(pages, rows_by_collection, content_data)
       end
 
       # Renders one page: Markdown body plus layout with page fields.
@@ -442,10 +483,11 @@ module Plombir
       # `paginator.*` vars for paginated listings (empty otherwise);
       # *content_data* carries `data.*` + `site.data.*` vars (empty
       # without `_data/`).
-      def self.render_one(entry : Entry, route : Router::Route, context : Context, collections : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, partials : Renderer::Page::Partials? = nil, components : Renderer::Page::Components? = nil, assets : Hash(String, String) = {} of String => String, missing : Array(String) = [] of String, paginator : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value) : String
+      def self.render_one(entry : Entry, route : Router::Route, context : Context, collections : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, partials : Renderer::Page::Partials? = nil, components : Renderer::Page::Components? = nil, assets : Hash(String, String) = {} of String => String, missing : Array(String) = [] of String, paginator : Hash(String, Renderer::Page::Value) = {} of String => Renderer::Page::Value, content_data : Hash(String, Content::Data::Value) = {} of String => Content::Data::Value, neighbors : Content::Navigation::Neighbors? = nil) : String
         rendered_md = Markdown.render_with_toc(entry.document.body)
         body = rendered_md.html
         vars = Renderer::Page::Context.new
+        entry.document.custom_vars.each { |key, value| vars[key] = value }
         slug = Router.slugify(File.basename(entry.page.relative_path, ".md"))
         vars["title"] = entry.document.title(slug)
         vars["description"] = entry.document.string?("description") || ""
@@ -453,6 +495,10 @@ module Plombir
         vars["tags"] = entry.document.tags
         vars["url"] = route.url
         vars["toc"] = rendered_md.toc_rows
+        vars["prev.title"] = neighbors.try(&.prev).try(&.title) || ""
+        vars["prev.url"] = neighbors.try(&.prev).try(&.url) || ""
+        vars["next.title"] = neighbors.try(&.next).try(&.title) || ""
+        vars["next.url"] = neighbors.try(&.next).try(&.url) || ""
         vars["site.title"] = context.site.title
         vars["site.description"] = context.site.description
         vars["site.url"] = context.site.url

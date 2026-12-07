@@ -57,16 +57,28 @@ module Plombir
         end
       end
 
+      # Optional `==` / `!=` comparison attached to an `if` / `elsif` condition.
+      # *right* is either a literal string (`literal: true`) or a lookup name.
+      struct Comparison
+        getter operator : String
+        getter right : String
+        getter literal : Bool
+
+        def initialize(@operator : String, @right : String, @literal : Bool)
+        end
+      end
+
       # `{% if cond %}...{% elsif other %}...{% else %}...{% end %}`.
       # `elsifs` holds each `elsif` branch in source order; an absent
       # `else` leaves `else_body` empty.
       class If < Node
         getter condition : String
+        getter comparison : Comparison?
         getter body : Array(Node)
         getter elsifs : Array(ElsifBranch)
         getter else_body : Array(Node)
 
-        def initialize(@condition : String, @body : Array(Node), @elsifs : Array(ElsifBranch), @else_body : Array(Node), line : Int32, column : Int32)
+        def initialize(@condition : String, @body : Array(Node), @elsifs : Array(ElsifBranch), @else_body : Array(Node), line : Int32, column : Int32, @comparison : Comparison? = nil)
           super(line, column)
         end
 
@@ -79,9 +91,10 @@ module Plombir
       # separate from `If` so the engine tests branches in order.
       class ElsifBranch < Node
         getter condition : String
+        getter comparison : Comparison?
         getter body : Array(Node)
 
-        def initialize(@condition : String, @body : Array(Node), line : Int32, column : Int32)
+        def initialize(@condition : String, @body : Array(Node), line : Int32, column : Int32, @comparison : Comparison? = nil)
           super(line, column)
         end
       end

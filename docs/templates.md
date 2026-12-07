@@ -63,11 +63,16 @@ a missing asset. Not rewritten: relative refs (write absolute
 ```html
 {% if post.draft %}<em>Draft</em>{% end %}
 {% if stock %}In stock{% elsif preorder %}Pre-order{% else %}Sold out{% end %}
+{% if item.url == url %}aria-current="page"{% end %}
+{% if h.level != "2" %}class="nested"{% end %}
 ```
 
 `{% elsif %}` branches test in source order; `{% else %}` is optional
-and must come last. Truthiness: missing/`nil`/`""`/`"false"`/empty
-lists are falsy; everything else (including `"0"`) is truthy.
+and must come last. Bare names test truthiness: missing/`nil`/`""`/
+`"false"`/empty lists are falsy; everything else (including `"0"`) is
+truthy. Equality checks (`==` and `!=`, ADR-014) compare a variable on
+the left against either a variable or a quoted string literal on the
+right.
 
 ## Loops
 

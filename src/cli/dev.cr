@@ -44,7 +44,7 @@ module Plombir
         config = Plombir::Config.load_with_warnings(directory, error)
         output = config.build.output
         future = args.includes?("--future")
-        context = Plombir::Build::Context.new(directory, output, false, config.schemas, config.permalink_patterns, config.site, false, future)
+        context = Plombir::Build::Context.new(directory, output, false, config.schemas, config.permalink_patterns, config.site, false, future, config.collection_sorts)
         rebuilder = Plombir::Build::Incremental::Rebuilder.new(context)
         result = rebuilder.full
         Build.print_summary(result, io)

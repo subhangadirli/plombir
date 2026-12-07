@@ -22,7 +22,7 @@ module Plombir
         tmp = File.join(Dir.tempdir, "plombir-check-#{Random::Secure.hex(8)}")
         Dir.mkdir_p(tmp)
         begin
-          context = Build::Context.new(root, tmp, false, config.schemas, config.permalink_patterns, config.site)
+          context = Build::Context.new(root, tmp, false, config.schemas, config.permalink_patterns, config.site, sorts: config.collection_sorts)
           Build::Pipeline.run(context)
           issues.concat(LinksCheck.check(tmp))
           issues.concat(AssetsCheck.check(tmp))

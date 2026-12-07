@@ -279,8 +279,9 @@ module Plombir
         private def render_targets(targets : Array(String), graph : DependencyGraph) : Array(RebuiltFile)
           entries = Pipeline.discover(@context)
           routes = Pipeline.resolve(entries, @context.patterns)
-          collections = Pipeline.collection_vars(entries, routes)
+          collections = Pipeline.collection_vars(entries, routes, @context.sorts)
           content_data = Content::Data.load(@context.root)
+          navigation = Pipeline.build_navigation(entries, routes, collections, content_data)
           assets = Assets::Manifest.read(@context.output_dir) || {} of String => String
           files = targets.map do |relative|
             started = Time.instant
@@ -288,7 +289,7 @@ module Plombir
             route = routes[relative]
             destination = File.join(@context.output_dir, route.output_path)
             Dir.mkdir_p(File.dirname(destination))
-            File.write(destination, Pipeline.render_one(entry, route, @context, collections, nil, nil, assets, [] of String, {} of String => Renderer::Page::Value, content_data))
+            File.write(destination, Pipeline.render_one(entry, route, @context, collections, nil, nil, assets, [] of String, {} of String => Renderer::Page::Value, content_data, navigation[route.url]?))
 
             record = graph.pages[relative]
             old_layout = record.layout

@@ -46,13 +46,14 @@ module Plombir
       end
     end
 
-    # `collections.<name>.*` keys: permalink pattern plus validation
-    # rules for that collection.
+    # `collections.<name>.*` keys: permalink pattern, optional sort mode
+    # (`date-desc`, `date-asc`, `order`, `title`), and validation rules.
     struct CollectionConfig
       getter permalink : String?
       getter schema : Content::Schema::CollectionRules
+      getter sort : String?
 
-      def initialize(@permalink : String? = nil, @schema : Content::Schema::CollectionRules = {} of String => Content::Schema::FieldRule)
+      def initialize(@permalink : String? = nil, @schema : Content::Schema::CollectionRules = {} of String => Content::Schema::FieldRule, @sort : String? = nil)
       end
     end
 
@@ -89,6 +90,17 @@ module Plombir
           end
         end
         patterns
+      end
+
+      # Every collection's configured sort order, for `Build::Context#sorts`.
+      def collection_sorts : Hash(String, String)
+        sorts = {} of String => String
+        @collections.each do |name, collection|
+          if sort = collection.sort
+            sorts[name] = sort
+          end
+        end
+        sorts
       end
     end
 
@@ -129,6 +141,7 @@ module Plombir
     end
 
     private KNOWN_TOKENS = {"year", "month", "day", "slug", "title"}
+    private KNOWN_SORTS  = {"date-desc", "date-asc", "order", "title"}
 
     private def self.parse_site(hash : Hash(YAML::Any, YAML::Any), file : String, warnings : Array(String)) : Site
       section = mapping(hash, "site", file) || return Site.new
@@ -153,16 +166,25 @@ module Plombir
       section.each do |key, value|
         name = key.as_s? || raise Error.new("#{file}: collections keys must be names, got #{key.to_s.inspect}.")
         unless entry = value.as_h?
-          raise Error.new("#{file}: collections.#{name} must be a mapping (permalink:, schema:).")
+          raise Error.new("#{file}: collections.#{name} must be a mapping (permalink:, schema:, sort:).")
         end
         permalink = nil
         if raw_permalink = entry[YAML::Any.new("permalink")]?
           permalink = raw_permalink.as_s? || raise Error.new("#{file}: collections.#{name}.permalink must be a string.")
           check_tokens(permalink, name, file)
         end
+        sort = nil
+        if raw_sort = entry[YAML::Any.new("sort")]?
+          unless raw_sort.raw.nil?
+            sort = raw_sort.as_s? || raise Error.new("#{file}: collections.#{name}.sort must be a string.")
+            unless KNOWN_SORTS.includes?(sort)
+              raise Error.new("#{file}: collections.#{name}.sort has unknown value #{sort.inspect}. Expected one of: #{KNOWN_SORTS.to_a.sort.join(", ")}.")
+            end
+          end
+        end
         schema = parse_schema(entry, name, file)
-        warn_unknown(entry, %w[permalink schema], "collections.#{name}.", file, warnings)
-        collections[name] = CollectionConfig.new(permalink, schema)
+        warn_unknown(entry, %w[permalink schema sort], "collections.#{name}.", file, warnings)
+        collections[name] = CollectionConfig.new(permalink, schema, sort)
       end
       collections
     end

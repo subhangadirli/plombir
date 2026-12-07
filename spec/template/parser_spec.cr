@@ -371,4 +371,27 @@ describe Plombir::Template::Parser do
 
     ex.message.to_s.should contain("Expected `{% for item in list %}`")
   end
+
+  it "parses equality and inequality comparisons in if and elsif" do
+    nodes = parse("{% if item.url == url %}active{% elsif h.level != \"2\" %}sub{% end %}")
+
+    cond = nodes[0].as(Plombir::Template::AST::If)
+    cond.condition.should eq("item.url")
+    cmp = cond.comparison.not_nil!
+    cmp.operator.should eq("==")
+    cmp.right.should eq("url")
+    cmp.literal.should be_false
+
+    branch = cond.elsifs.first
+    branch.condition.should eq("h.level")
+    bcmp = branch.comparison.not_nil!
+    bcmp.operator.should eq("!=")
+    bcmp.right.should eq("2")
+    bcmp.literal.should be_true
+  end
+
+  it "rejects malformed equality comparisons" do
+    parse_error("{% if == url %}x{% end %}").message.to_s.should contain("Expected `{% if variable %}`")
+    parse_error("{% if a == %}x{% end %}").message.to_s.should contain("Expected `{% if variable %}`")
+  end
 end

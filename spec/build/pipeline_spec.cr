@@ -409,6 +409,34 @@ describe Plombir::Build::Pipeline do
         vars["collections.root"].as(Array(Hash(String, String))).first["title"].should eq("Home")
       end
     end
+
+    it "sorts by order, exposes custom frontmatter, renders grouped sidebar active links and prev/next" do
+      with_tempdir do |dir|
+        root = write_site(dir, {
+          "content/docs/second.md" => "---\ntitle: Second\norder: 2\nbadge: Beta\n---\n\n# Second\n",
+          "content/docs/first.md"  => "---\ntitle: First\norder: 1\n---\n\n# First\n",
+          "content/docs/third.md"  => "---\ntitle: Third\norder: 3\n---\n\n# Third\n",
+          "_data/sidebar.yml"      => "- title: Guide\n  items:\n    - title: First\n      url: /docs/first/\n    - title: Second\n      url: /docs/second/\n    - title: Third\n      url: /docs/third/\n",
+          "layouts/default.html"   => <<-HTML,
+            <aside>{% for sec in data.sidebar %}<h3>{{ sec.title }}</h3>{% for item in sec.items %}<a href="{{ item.url }}"{% if item.url == url %} aria-current="page"{% end %}>{{ item.title }}</a>{% end %}{% end %}</aside>
+            <main>{% if badge %}<span class="badge">{{ badge }}</span>{% end %}{{ content }}</main>
+            <nav>{% if prev.url %}<a rel="prev" href="{{ prev.url }}">{{ prev.title }}</a>{% end %}{% if next.url %}<a rel="next" href="{{ next.url }}">{{ next.title }}</a>{% end %}</nav>
+            <ol>{% for doc in collections.docs %}<li>{{ doc.order }}:{{ doc.title }}</li>{% end %}</ol>
+            HTML
+        })
+        context = Plombir::Build::Context.new(root, sorts: {"docs" => "order"})
+
+        Plombir::Build::Pipeline.run(context)
+
+        second = File.read(File.join(root, "dist", "docs", "second", "index.html"))
+        second.should contain(%(<a href="/docs/second/" aria-current="page">Second</a>))
+        second.should_not contain(%(<a href="/docs/first/" aria-current="page">))
+        second.should contain(%(<span class="badge">Beta</span>))
+        second.should contain(%(<a rel="prev" href="/docs/first/">First</a>))
+        second.should contain(%(<a rel="next" href="/docs/third/">Third</a>))
+        second.should contain("<ol><li>1:First</li><li>2:Second</li><li>3:Third</li></ol>")
+      end
+    end
   end
 end
 

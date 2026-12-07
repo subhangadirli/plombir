@@ -32,6 +32,10 @@ collections:
   `:slug`, `:title` (slugified). Unknown tokens fail the build
   naming the valid set. A per-page `permalink: /custom/url/`
   frontmatter value wins over the pattern (see `content.md`).
+- `collections.<name>.sort`: ordering for `collections.<name>`
+  rows and collection-backed prev/next links. One of `date-desc`
+  (default), `date-asc`, `order` (ascending numeric `order:` or
+  `sidebar_order:` frontmatter), or `title` (alphabetical).
 - `collections.<name>.schema`: field rules
   (`{type:, required:}`), types `string`, `date`, `number`,
   `bool`, `string[]`. Violations fail the build together, each
