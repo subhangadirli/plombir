@@ -40,6 +40,11 @@ collections:
   (`{type:, required:}`), types `string`, `date`, `number`,
   `bool`, `string[]`. Violations fail the build together, each
   with `file:line` (see `content.md`).
+- `redirects`: optional mapping of old URL paths to destination URLs
+  (internal paths or external `https://...` URLs), emitting zero-JS
+  static HTML redirect pages excluded from `sitemap.xml` and `search.json`
+  (see `adr/016-redirects.md`). Per-page `redirect_from:` frontmatter
+  works alongside it.
 
 ## Precedence
 

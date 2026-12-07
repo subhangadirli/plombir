@@ -44,7 +44,7 @@ module Plombir
         config = Plombir::Config.load_with_warnings(directory, error)
         output = config.build.output
         future = args.includes?("--future")
-        context = Plombir::Build::Context.new(directory, output, false, config.schemas, config.permalink_patterns, config.site, false, future, config.collection_sorts)
+        context = Plombir::Build::Context.new(directory, output, false, config.schemas, config.permalink_patterns, config.site, false, future, config.collection_sorts, config.redirects)
         rebuilder = Plombir::Build::Incremental::Rebuilder.new(context)
         result = rebuilder.full
         Build.print_summary(result, io)
@@ -77,7 +77,7 @@ module Plombir
           rebuild_batch(rebuilder, batch, reloader, io, error)
         end
         0
-      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
+      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
         error.puts ex.message
         1
       rescue ex : Plombir::Config::Error
@@ -110,7 +110,7 @@ module Plombir
           end
         end
         reloader.notify
-      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
+      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
         error.puts ex.message
       rescue ex : Exception
         error.puts "✖ Rebuild failed\n\n#{ex.message}"

@@ -114,6 +114,12 @@ module Plombir
         merged
       end
 
+      # Returns optional `redirect_from:` paths as a normalized list
+      # (scalar string or YAML list — see ADR-016).
+      def redirect_from : Array(String)
+        list_field("redirect_from")
+      end
+
       # Returns whether the page is a draft (`draft: true`).
       # Underscore paths are handled by `Plombir::Content.discover`.
       #
@@ -193,7 +199,7 @@ module Plombir
         "title", "description", "date", "tags", "categories", "category",
         "layout", "draft", "permalink", "excerpt", "paginate",
         "paginate_collection", "paginate_path", "content", "seo_head",
-        "url", "toc", "prev", "next",
+        "url", "toc", "prev", "next", "redirect_from",
       }
 
       # Returns non-reserved custom frontmatter fields formatted for

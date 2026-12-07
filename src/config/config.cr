@@ -62,9 +62,10 @@ module Plombir
       getter site : Site
       getter build : Build
       getter collections : Hash(String, CollectionConfig)
+      getter redirects : Hash(String, String)
       getter warnings : Array(String)
 
-      def initialize(@site : Site = Site.new, @build : Build = Build.new, @collections : Hash(String, CollectionConfig) = {} of String => CollectionConfig, @warnings : Array(String) = [] of String)
+      def initialize(@site : Site = Site.new, @build : Build = Build.new, @collections : Hash(String, CollectionConfig) = {} of String => CollectionConfig, @warnings : Array(String) = [] of String, @redirects : Hash(String, String) = {} of String => String)
       end
 
       # Permalink pattern for *collection*, if configured.
@@ -133,9 +134,10 @@ module Plombir
       site = parse_site(hash, file, warnings)
       build = parse_build(hash, file, warnings)
       collections = parse_collections(hash, file, warnings)
-      warn_unknown(hash, %w[site build collections], "", file, warnings)
+      redirects = parse_redirects(hash, file)
+      warn_unknown(hash, %w[site build collections redirects], "", file, warnings)
 
-      Config.new(site, build, collections, warnings)
+      Config.new(site, build, collections, warnings, redirects)
     rescue ex : YAML::ParseException
       raise Error.new("#{file} has invalid YAML: #{ex.message}")
     end
@@ -158,6 +160,19 @@ module Plombir
       warn_unknown(section, %w[output], "build.", file, warnings)
       raise Error.new("#{file}: build.output must not be blank.") if output.strip.empty?
       Build.new(output)
+    end
+
+    private def self.parse_redirects(hash : Hash(YAML::Any, YAML::Any), file : String) : Hash(String, String)
+      section = mapping(hash, "redirects", file) || return {} of String => String
+      redirects = {} of String => String
+      section.each do |raw_from, raw_to|
+        from = raw_from.as_s?.try(&.strip) || raise Error.new("#{file}: redirects keys must be URL paths.")
+        to = raw_to.as_s?.try(&.strip) || raise Error.new("#{file}: redirects[#{from.inspect}] must be a target URL string.")
+        raise Error.new("#{file}: redirects key must not be blank.") if from.empty?
+        raise Error.new("#{file}: redirects[#{from.inspect}] must not be blank.") if to.empty?
+        redirects[from] = to
+      end
+      redirects
     end
 
     private def self.parse_collections(hash : Hash(YAML::Any, YAML::Any), file : String, warnings : Array(String)) : Hash(String, CollectionConfig)

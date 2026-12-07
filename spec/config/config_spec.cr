@@ -85,6 +85,16 @@ describe Plombir::Config do
       config.collection_sorts.should eq({"docs" => "order", "posts" => "date-asc"})
       config.warnings.should be_empty
     end
+
+    it "loads redirects and rejects blank or non-string entries" do
+      config = Plombir::Config.parse("redirects:\n  /old/: /new/\n")
+      config.redirects.should eq({"/old/" => "/new/"})
+      config.warnings.should be_empty
+
+      expect_raises(Plombir::Config::Error, "must not be blank") do
+        Plombir::Config.parse("redirects:\n  /old/: \" \"\n")
+      end
+    end
   end
 
   describe ".load" do

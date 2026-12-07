@@ -28,6 +28,8 @@ module Plombir
         LinksCheck.pages(dist).each do |output|
           absolute = File.join(dist, output)
           html = File.read(absolute)
+          # Static redirect stubs are intentionally noindex and carry no description.
+          next if html.includes?(%(http-equiv="refresh"))
 
           title = html.match(TITLE).try(&.[1].strip) || ""
           if title.empty?

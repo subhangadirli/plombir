@@ -74,7 +74,7 @@ module Plombir
 
         config = Plombir::Config.load_with_warnings(directory, error)
         output = config.build.output unless output_flag
-        context = Plombir::Build::Context.new(directory, output, drafts, config.schemas, config.permalink_patterns, config.site, minify, future, config.collection_sorts)
+        context = Plombir::Build::Context.new(directory, output, drafts, config.schemas, config.permalink_patterns, config.site, minify, future, config.collection_sorts, config.redirects)
         result = Plombir::Build::Pipeline.run(context)
         if strict && !result.warnings.empty?
           error.puts "✖ Asset warnings (--strict)"
@@ -87,7 +87,7 @@ module Plombir
         result.warnings.each { |warning| error.puts "! #{warning}" }
         print_summary(result, io)
         0
-      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
+      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
         error.puts ex.message
         1
       rescue ex : Plombir::Config::Error

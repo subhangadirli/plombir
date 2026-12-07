@@ -36,6 +36,7 @@ module Plombir
       getter minify : Bool
       getter future : Bool
       getter sorts : Hash(String, String)
+      getter redirects : Hash(String, String)
 
       def initialize(
         @root : String = Dir.current,
@@ -47,6 +48,7 @@ module Plombir
         @minify : Bool = false,
         @future : Bool = false,
         @sorts : Hash(String, String) = {} of String => String,
+        @redirects : Hash(String, String) = {} of String => String,
       )
       end
 
@@ -143,6 +145,7 @@ module Plombir
         collections = collection_vars(entries, routes, context.sorts)
         extras = build_extras(entries, routes, collections)
         taxo = build_taxonomy(entries, routes, context, extras)
+        redirects = build_redirects(entries, routes, extras, taxo, context.redirects)
         content_data = Content::Data.load(context.root)
         navigation = build_navigation(entries, routes, collections, content_data)
         prepare_output(context)
@@ -151,6 +154,7 @@ module Plombir
         render_all(entries, routes, context, assets.files, warnings, collections, extras, taxo, content_data, navigation)
         write_seo_files(entries, routes, context, extras, taxo)
         write_search_index(entries, routes, context, extras, taxo)
+        Router::Redirects.write(context.output_dir, redirects, context.site.url)
         copy_public(context)
 
         Result.new(routes.size + extras.size + taxo.size, (Time.instant - started).total_milliseconds.to_i64, context.output, assets.files.size, warnings)
@@ -302,6 +306,35 @@ module Plombir
           end
         end
         taxo
+      end
+
+      # Resolves all declared redirects (per-page `redirect_from:` and
+      # `plombir.yml` `redirects:`) against existing routes. Collisions
+      # raise `Router::Conflict`; self-redirects raise `Router::InvalidRedirect`.
+      def self.build_redirects(
+        entries : Array(Entry),
+        routes : Hash(String, Router::Route),
+        extras : Array(Extra),
+        taxo : Array(TaxoPage),
+        config_redirects : Hash(String, String),
+      ) : Array(Router::Redirects::Rule)
+        occupied = {} of String => String
+        routes.each { |relative, route| occupied[route.url] = relative }
+        extras.each { |extra| occupied[extra.route.url] = "pagination:#{extra.entry.page.relative_path}" }
+        taxo.each { |page| occupied[page.route.url] = "taxonomy:#{page.route.url}" }
+
+        declared = [] of Tuple(String, String, String)
+        entries.each do |entry|
+          target = routes[entry.page.relative_path].url
+          entry.document.redirect_from.each do |from|
+            declared << {from, target, entry.page.relative_path}
+          end
+        end
+        config_redirects.each do |from, to|
+          declared << {from, to, "plombir.yml"}
+        end
+
+        Router::Redirects.resolve(declared, occupied)
       end
 
       # Renders every entry into the prepared output directory,

@@ -178,6 +178,9 @@ module Plombir
           if taxonomy_layouts_present?
             return full_as(Tier::Full, "taxonomies changed", started)
           end
+          if redirects_present?
+            return full_as(Tier::Full, "redirects changed", started)
+          end
           if events.any? { |e| e.kind == Watcher::Kind::Content && e.change != Watcher::Change::Modified }
             return full_as(Tier::Full, "pages added or removed", started)
           end
@@ -331,6 +334,11 @@ module Plombir
           %w[tag.html tags.html category.html categories.html].any? do |name|
             File.file?(File.join(layouts, name))
           end
+        end
+
+        private def redirects_present? : Bool
+          return true unless @context.redirects.empty?
+          Pipeline.discover(@context).any? { |entry| !entry.document.redirect_from.empty? }
         end
 
         private def refresh_graph : Nil

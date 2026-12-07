@@ -45,6 +45,8 @@ deliberate and documented in code.
 | `paginate` | int > 0 | unset (no pagination) |
 | `paginate_collection` | string | `"posts"` |
 | `paginate_path` | string with `:num` | `"<page_url>page/:num/"` |
+| `redirect_from` | string or list of paths | `[]` (emits static redirect pages) |
+| `prev` / `next` | URL string or `false` | auto (sidebar / collection order) |
 
 Tags and categories strip whitespace and drop empties in both forms. Invalid values
 fail with the field, the received source line, and the expectation:
