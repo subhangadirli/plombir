@@ -96,6 +96,34 @@ describe Plombir::Config do
         Plombir::Config.parse("redirects:\n  /old/: \" \"\n")
       end
     end
+
+    it "loads theme, remote_theme, and theme_config without warnings" do
+      local = Plombir::Config.parse("theme: vitepress\ntheme_config:\n  branding:\n    title: My Docs\n")
+      local.theme.should eq("vitepress")
+      local.remote_theme.should be_nil
+      local.theme_config[YAML::Any.new("branding")]["title"].as_s.should eq("My Docs")
+      local.warnings.should be_empty
+
+      remote = Plombir::Config.parse("remote_theme: owner/repo@v1.0.0\n")
+      remote.theme.should be_nil
+      remote.remote_theme.should eq("owner/repo@v1.0.0")
+      remote.warnings.should be_empty
+    end
+
+    it "rejects invalid or conflicting theme configuration" do
+      expect_raises(Plombir::Config::Error, "cannot set both `theme` and `remote_theme`") do
+        Plombir::Config.parse("theme: local\nremote_theme: owner/repo\n")
+      end
+      expect_raises(Plombir::Config::Error, "theme must not be blank") do
+        Plombir::Config.parse("theme: \"  \"\n")
+      end
+      expect_raises(Plombir::Config::Error, "remote_theme must be a string") do
+        Plombir::Config.parse("remote_theme: 123\n")
+      end
+      expect_raises(Plombir::Config::Error, "theme_config must be a mapping") do
+        Plombir::Config.parse("theme_config: nope\n")
+      end
+    end
   end
 
   describe ".load" do
