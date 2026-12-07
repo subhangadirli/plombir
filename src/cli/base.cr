@@ -31,6 +31,8 @@ module Plombir
         Check.run(positional[1..])
       when "import"
         Import.run(positional[1..])
+      when "theme"
+        Theme.run(positional[1..])
       else
         STDERR.puts "✖ Unknown command: #{command}"
         STDERR.puts ""
