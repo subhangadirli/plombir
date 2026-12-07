@@ -441,6 +441,7 @@ module Plombir
         end
         entries.each do |entry|
           relative = entry.page.relative_path
+          next if routes[relative].not_found?
           slug = Router.slugify(File.basename(relative, ".md"))
           title = entry.document.title(slug)
           date = entry.document.date(entry.page.mtime)
@@ -578,8 +579,9 @@ module Plombir
       # *extras* are pagination siblings (same date as their listing);
       # *taxo* are taxonomy archives (undated).
       private def self.write_seo_files(entries : Array(Entry), routes : Hash(String, Router::Route), context : Context, extras : Array(Extra) = [] of Extra, taxo : Array(TaxoPage) = [] of TaxoPage) : Nil
-        pages = entries.map do |entry|
+        pages = entries.compact_map do |entry|
           route = routes[entry.page.relative_path]
+          next nil if route.not_found?
           date = entry.document.date(entry.page.mtime)
           Seo::Sitemap::Page.new(route.url, date.try(&.to_s("%Y-%m-%d")))
         end

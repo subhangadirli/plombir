@@ -59,14 +59,16 @@ module Plombir
         extras : Array(Build::Pipeline::Extra) = [] of Build::Pipeline::Extra,
         taxo : Array(Build::Pipeline::TaxoPage) = [] of Build::Pipeline::TaxoPage,
       ) : Array(Row)
-        rows = entries.map do |entry|
+        rows = entries.compact_map do |entry|
           relative = entry.page.relative_path
+          route = routes[relative]
+          next nil if route.not_found?
           slug = Router.slugify(File.basename(relative, ".md"))
           date = entry.document.date(entry.page.mtime)
           rendered = Markdown.render_with_toc(entry.document.body)
           headings = rendered.headings.select { |h| h.level >= 2 && h.level <= 4 }.map(&.text)
           Row.new(
-            routes[relative].url,
+            route.url,
             entry.document.title(slug),
             Content::Document.excerpt(entry.document),
             date ? date.to_s("%Y-%m-%d") : "",

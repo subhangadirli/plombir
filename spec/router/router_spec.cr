@@ -4,6 +4,7 @@ describe Plombir::Router do
   it "maps the routing table" do
     Plombir::Router.route("index.md").should eq(route("/", "index.html"))
     Plombir::Router.route("about.md").should eq(route("/about/", "about/index.html"))
+    Plombir::Router.route("404.md").should eq(route("/404.html", "404.html"))
     Plombir::Router.route("posts/hello.md").should eq(route("/posts/hello/", "posts/hello/index.html"))
     Plombir::Router.route("posts/nested/index.md").should eq(route("/posts/nested/", "posts/nested/index.html"))
   end
@@ -11,6 +12,7 @@ describe Plombir::Router do
   it "honors permalink overrides" do
     Plombir::Router.route("posts/hello.md", "/custom/url").should eq(route("/custom/url/", "custom/url/index.html"))
     Plombir::Router.route("posts/hello.md", "custom/").should eq(route("/custom/", "custom/index.html"))
+    Plombir::Router.route("missing.md", "/404.html").should eq(route("/404.html", "404.html"))
   end
 
   it "slugifies unsafe segments" do
