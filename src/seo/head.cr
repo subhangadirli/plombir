@@ -40,10 +40,12 @@ module Plombir
       ) : String
         full = full_title(title, site.title)
         summary = summarize(description, excerpt, site.description)
-        canonical = site.url.empty? ? nil : site.url + url
+        not_found = url == "/404.html"
+        canonical = (site.url.empty? || not_found) ? nil : site.url + url
         picture = absolute(image, site.url)
 
         lines = ["<title>#{escape(full)}</title>"]
+        lines << %(<meta name="robots" content="noindex">) if not_found
         lines << %(<meta name="description" content="#{escape(summary)}">) unless summary.empty?
         lines << %(<link rel="canonical" href="#{escape(canonical)}">) if canonical
         lines << %(<meta property="og:title" content="#{escape(full)}">)

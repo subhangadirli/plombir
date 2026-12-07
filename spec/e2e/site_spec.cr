@@ -58,14 +58,25 @@ describe "E2E site lifecycle" do
       qs.should contain(%(href="/docs/quick-start/" aria-current="page"))
       qs.should contain(%(href="#start-with-compose"))
       qs.should contain(%(<h2 id="start-with-compose">))
+      qs.should contain(%(class="heading-anchor"))
+      qs.should contain(%(data-tab-group="container"))
+      qs.should contain(%(class="footnotes"))
       qs.should contain(%(class="callout callout-tip"))
       qs.should contain(%(class="hl-p"))
       qs.should contain(%(rel="next" href="/docs/installation/"))
 
       install = File.read(File.join(dist, "docs", "installation", "index.html"))
       install.should contain("<table>")
+      install.should contain(%(data-tab-group="proxy"))
       install.should contain(%(rel="prev" href="/docs/quick-start/"))
       install.should contain(%(rel="next" href="/docs/configuration/"))
+
+      File.exists?(File.join(dist, "404.html")).should be_true
+      with_static_server(dist) do |port|
+        missing = HTTP::Client.get("http://127.0.0.1:#{port}/does-not-exist/")
+        missing.status.should eq(HTTP::Status::NOT_FOUND)
+        missing.body.should contain("Page not found")
+      end
 
       redirect = File.read(File.join(dist, "quick-start", "index.html"))
       redirect.should contain(%(content="0; url=/docs/quick-start/"))

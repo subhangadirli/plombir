@@ -42,11 +42,14 @@ directly as `{{ site.* }}` template variables.
 ## `sitemap.xml`, `robots.txt`, `rss.xml`
 
 Every build writes all three to `dist/` root: the sitemap lists every
-route (with `lastmod` from effective dates), robots crawls everything
-and names the sitemap when `site.url` is set, and the feed carries the
-20 newest `posts` with title/link/pubDate/description plus full HTML
-in `content:encoded`. A matching `public/` file (e.g. a staging
-`robots.txt` with `Disallow: /`) cleanly overrides the generated one.
+content route except `/404.html` (with `lastmod` from effective dates),
+robots crawls everything and names the sitemap when `site.url` is set,
+and the feed carries the 20 newest `posts` with title/link/pubDate/description
+plus full HTML in `content:encoded`. `content/404.md` builds directly to
+`dist/404.html` with `<meta name="robots" content="noindex">` and is
+excluded from `sitemap.xml` and `search.json`. A matching `public/` file
+(e.g. a staging `robots.txt` with `Disallow: /`) cleanly overrides the
+generated one.
 
 ## `check` SEO section
 

@@ -78,9 +78,40 @@ module Plombir
         end
       end
 
+      # Rewrites `/assets/…` paths inside CSS `url(…)` functions against
+      # *manifest*, preserving quotes and `?query`/`#fragment` suffixes.
+      # External, relative, and unmatched URLs pass through untouched.
+      #
+      # ```
+      # Rewrite.rewrite_css(%(src: url("/assets/f.woff2");), {"f.woff2" => "assets/f.12345678.woff2"})
+      # # => %(src: url("/assets/f.12345678.woff2");)
+      # ```
+      def self.rewrite_css(css : String, manifest : Hash(String, String)) : String
+        return css if manifest.empty?
+        buffer = IO::Memory.new
+        last = 0
+        css.scan(CSS_URL) do |match|
+          buffer << css[last...match.begin(0)]
+          quote = match[1]
+          raw_url = match[2]
+          bare, suffix = split_suffix(raw_url[URL_PREFIX.size..])
+          if mapped = manifest[bare]?
+            buffer << "url(" << quote << "/" << mapped << suffix << quote << ")"
+          else
+            buffer << match[0]
+          end
+          last = match.end(0)
+        end
+        buffer << css[last..]
+        buffer.to_s
+      end
+
       # Quoted `src`/`href`, either quote style, attribute name in any
       # case. Group 1 is `src="` (prefix), 2 the quote, 3 the URL.
       REF = /((?:src|href)\s*=\s*)(["'])([^"']*)\2/i
+
+      # CSS `url(/assets/...)` with optional single or double quotes.
+      CSS_URL = /url\(\s*(["']?)(\/assets\/[^)"'\s]+)\1\s*\)/i
 
       # URL prefix this pass owns, and the output directory fingerprinted
       # files live under (`dist/assets/…`). `public/` mirrors the output

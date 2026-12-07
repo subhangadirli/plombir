@@ -106,6 +106,7 @@ describe Plombir::Scaffold::Site do
         content/docs/configuration.md
         content/docs/architecture.md
         content/search.md
+        content/404.md
         layouts/default.html
         layouts/home.html
         layouts/doc.html

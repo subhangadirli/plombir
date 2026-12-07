@@ -34,8 +34,10 @@ and warn at build time (`posts/a.md references missing asset
 assets. `build --strict` turns the warnings into an exit-1 failure.
 
 Not rewritten (deliberate, see ADR-006): relative refs — write
-absolute `/assets/…` paths instead; `srcset`; unquoted attributes;
-`url(…)` inside CSS files.
+absolute `/assets/…` paths instead; `srcset`; unquoted attributes.
+`url(/assets/…)` references inside fingerprinted `.css` files **are**
+rewritten against the manifest before the CSS file itself is hashed
+(see ADR-020), so updating a font or background image busts both hashes.
 
 ## `{{ seo_head }}` and feeds
 

@@ -64,13 +64,23 @@ module Plombir
         "worker_processes", "worker_connections", "if", "set", "expires",
       }
 
+      CADDY_KEYWORDS = Set{
+        "reverse_proxy", "file_server", "encode", "tls", "header", "handle",
+        "handle_path", "route", "root", "redir", "respond", "rewrite",
+        "try_files", "log", "import", "basic_auth", "request_body", "uri",
+      }
+
+      HTTP_METHODS = Set{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+
       SUPPORTED = Set{
-        "sh", "bash", "shell", "zsh", "console",
+        "sh", "bash", "shell", "zsh", "console", "curl",
         "yaml", "yml",
         "json", "jsonc",
-        "toml", "ini", "env", "dotenv",
+        "toml", "ini", "env", "dotenv", "systemd", "service",
         "dockerfile", "docker",
         "nginx", "conf",
+        "caddy", "caddyfile",
+        "http",
         "crystal", "cr", "ruby", "rb",
         "js", "javascript", "ts", "typescript",
         "html", "xml", "svg",
@@ -93,18 +103,22 @@ module Plombir
       # ```
       def self.highlight(code : String, language : String) : String
         case language.downcase
-        when "sh", "bash", "shell", "zsh", "console"
+        when "sh", "bash", "shell", "zsh", "console", "curl"
           highlight_shell(code)
         when "yaml", "yml"
           highlight_yaml(code)
         when "json", "jsonc"
           highlight_json(code)
-        when "toml", "ini", "env", "dotenv"
+        when "toml", "ini", "env", "dotenv", "systemd", "service"
           highlight_toml_env(code)
         when "dockerfile", "docker"
           highlight_dockerfile(code)
         when "nginx", "conf"
           highlight_nginx(code)
+        when "caddy", "caddyfile"
+          highlight_caddy(code)
+        when "http"
+          highlight_http(code)
         when "crystal", "cr", "ruby", "rb"
           highlight_crystal(code)
         when "js", "javascript", "ts", "typescript"
@@ -418,6 +432,88 @@ module Plombir
                 i += 1
               end
             end
+          end
+        end
+      end
+
+      private def self.highlight_caddy(code : String) : String
+        String.build do |io|
+          each_line_preserving_newlines(code, io) do |line|
+            i = 0
+            while i < line.size
+              ch = line[i]
+              if ch == '#'
+                span("c", line[i..], io)
+                break
+              elsif ch == '"' || ch == '\''
+                end_idx = scan_quoted(line, i, ch, escape: true)
+                span("s", line[i...end_idx], io)
+                i = end_idx
+              elsif ch == '{' && i + 1 < line.size && (line[i + 1].ascii_letter? || line[i + 1] == '$')
+                close = line.index('}', i + 1)
+                if close
+                  span("v", line[i..close], io)
+                  i = close + 1
+                else
+                  io << "{"
+                  i += 1
+                end
+              elsif word_char?(ch)
+                end_idx = i
+                while end_idx < line.size && (word_char?(line[end_idx]) || line[end_idx] == '-')
+                  end_idx += 1
+                end
+                word = line[i...end_idx]
+                if CADDY_KEYWORDS.includes?(word)
+                  span("k", word, io)
+                else
+                  io << Markdown.escape(word)
+                end
+                i = end_idx
+              else
+                io << Markdown.escape(ch.to_s)
+                i += 1
+              end
+            end
+          end
+        end
+      end
+
+      private def self.highlight_http(code : String) : String
+        String.build do |io|
+          lines = code.split('\n')
+          in_body = false
+          lines.each_with_index do |line, idx|
+            if in_body
+              body_rest = lines[idx..].join("\n")
+              trimmed = body_rest.lstrip
+              if trimmed.starts_with?('{') || trimmed.starts_with?('[')
+                io << highlight_json(body_rest)
+              else
+                io << Markdown.escape(body_rest)
+              end
+              break
+            elsif line.empty?
+              in_body = true
+            elsif idx == 0 && (req = line.match(/^([A-Z]+)(\s+)(\S+)(\s+)(HTTP\/\S+)$/)) && HTTP_METHODS.includes?(req[1])
+              span("k", req[1], io)
+              io << req[2]
+              span("s", req[3], io)
+              io << req[4]
+              span("t", req[5], io)
+            elsif idx == 0 && (res = line.match(/^(HTTP\/\S+)(\s+)(\d{3})(.*)$/))
+              span("t", res[1], io)
+              io << res[2]
+              span("n", res[3], io)
+              io << Markdown.escape(res[4])
+            elsif hdr = line.match(/^([A-Za-z0-9-]+)(:\s*)(.*)$/)
+              span("p", hdr[1], io)
+              io << Markdown.escape(hdr[2])
+              span("s", hdr[3], io)
+            else
+              io << Markdown.escape(line)
+            end
+            io << '\n' if idx < lines.size - 1
           end
         end
       end

@@ -1,18 +1,19 @@
 # Plombir::Assets::Pipeline fingerprints `assets/` into the output
-# directory (roadmap Phase 5, item 1).
+# directory (roadmap Phase 5, item 1, extended in ADR-020).
 #
 # `assets/style.css` is copied to `dist/assets/style.<hash8>.css` and
 # recorded in `dist/.plombir/manifest.json` as
-# `{"style.css": "assets/style.<hash8>.css"}`. Changing one byte
-# changes the filename, so far-future cache headers stay safe.
+# `{"style.css": "assets/style.<hash8>.css"}`. Non-CSS files are
+# fingerprinted first so CSS `url(/assets/...)` references resolve to
+# fingerprinted URLs before the CSS itself is hashed and emitted.
 # `public/` is copied *after* this stage by `Build::Pipeline`, so
 # `public/` wins on collision (with a warning).
 require "file_utils"
 
 module Plombir
   module Assets
-    # Fingerprinted-asset emission. Pure walk → hash → copy → manifest;
-    # HTML rewriting that consumes the manifest arrives next (item 2).
+    # Fingerprinted-asset emission (non-CSS assets first, then CSS with
+    # `url(/assets/...)` rewriting against the manifest).
     #
     # ```
     # result = Plombir::Assets::Pipeline.run("/sites/blog", "/sites/blog/dist")
@@ -39,27 +40,52 @@ module Plombir
         source = File.join(root, "assets")
         return Result.new unless Dir.exists?(source)
 
-        files = {} of String => String
-        warnings = [] of String
+        discovered = [] of Tuple(String, String)
         Dir.glob(File.join(source, "**", "*")).sort.each do |path|
           next unless File.file?(path)
           relative = Path[path].relative_to(source).to_s
           next if File.basename(relative).starts_with?(".")
+          discovered << {path, relative}
+        end
 
+        non_css, css_files = discovered.partition { |(_, rel)| !rel.downcase.ends_with?(".css") }
+
+        files = {} of String => String
+        warnings = [] of String
+
+        non_css.each do |(path, relative)|
           stamped = Fingerprint.stamped(relative, Fingerprint.hash_file(path))
           destination = File.join(output_dir, "assets", stamped)
           Dir.mkdir_p(File.dirname(destination))
           FileUtils.cp(path, destination)
-          files[relative] = File.join("assets", stamped)
+          record_asset(root, relative, stamped, files, warnings)
+        end
 
-          shadow = File.join(root, "public", "assets", stamped)
-          if File.exists?(shadow)
-            warnings << "public/assets/#{stamped} shadows the fingerprinted asset #{relative.inspect} — public/ wins. Rename one of them."
-          end
+        css_files.each do |(path, relative)|
+          rewritten = Rewrite.rewrite_css(File.read(path), files)
+          stamped = Fingerprint.stamped(relative, Fingerprint.hash8(rewritten))
+          destination = File.join(output_dir, "assets", stamped)
+          Dir.mkdir_p(File.dirname(destination))
+          File.write(destination, rewritten)
+          record_asset(root, relative, stamped, files, warnings)
         end
 
         Manifest.write(output_dir, files) unless files.empty?
         Result.new(files, warnings)
+      end
+
+      private def self.record_asset(
+        root : String,
+        relative : String,
+        stamped : String,
+        files : Hash(String, String),
+        warnings : Array(String),
+      ) : Nil
+        files[relative] = File.join("assets", stamped)
+        shadow = File.join(root, "public", "assets", stamped)
+        if File.exists?(shadow)
+          warnings << "public/assets/#{stamped} shadows the fingerprinted asset #{relative.inspect} — public/ wins. Rename one of them."
+        end
       end
     end
   end

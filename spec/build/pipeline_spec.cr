@@ -379,8 +379,31 @@ describe Plombir::Build::Pipeline do
       html = File.read(File.join(root, "dist", "guide", "index.html"))
       html.should contain(%(<a href="#install" data-level="2">Install</a>))
       html.should contain(%(<a href="#podman" data-level="3">Podman</a>))
-      html.should contain(%(<h2 id="install">Install</h2>))
-      html.should contain(%(<h3 id="podman">Podman</h3>))
+      html.should contain(%(<h2 id="install">Install<a class="heading-anchor" href="#install" aria-label="Link to Install"></a></h2>))
+      html.should contain(%(<h3 id="podman">Podman<a class="heading-anchor" href="#podman" aria-label="Link to Podman"></a></h3>))
+    end
+  end
+
+  it "builds content/404.md to dist/404.html with noindex and excludes it from sitemap and search" do
+    with_tempdir do |dir|
+      root = write_site(dir, {
+        "content/index.md"     => "---\ntitle: Home\ndescription: Home.\n---\n\n# Home\n",
+        "content/404.md"       => "---\ntitle: Page not found\ndescription: Missing page.\n---\n\n# Not found\n\nReturn [home](/).\n",
+        "layouts/default.html" => "<head>{{ seo_head }}</head><main>{{ content }}</main>\n",
+        "plombir.yml"          => "site:\n  title: Docs\n  url: https://docs.example\n",
+      })
+      config = Plombir::Config.load(root)
+      Plombir::Build::Pipeline.run(Plombir::Build::Context.new(root, site: config.site))
+
+      html = File.read(File.join(root, "dist", "404.html"))
+      html.should contain("<h1>Not found</h1>")
+      html.should contain(%(<meta name="robots" content="noindex">))
+      html.should_not contain(%(rel="canonical"))
+      File.exists?(File.join(root, "dist", "404", "index.html")).should be_false
+
+      File.read(File.join(root, "dist", "sitemap.xml")).should_not contain("404")
+      File.read(File.join(root, "dist", "search.json")).should_not contain("404")
+      Plombir::Check::Runner.check(root, config).should be_empty
     end
   end
 

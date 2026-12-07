@@ -18,6 +18,11 @@ module Plombir
 
       def initialize(@url : String, @output_path : String)
       end
+
+      # True for the conventional `/404.html` error page.
+      def not_found? : Bool
+        @url == "/404.html"
+      end
     end
 
     # Raised when two sources resolve to the same URL.
@@ -86,6 +91,7 @@ module Plombir
     end
 
     private def self.conventional_url(relative : String) : String
+      return "/404.html" if relative == "404.md"
       parts = relative.sub(/\.md$/, "").split(File::SEPARATOR)
       parts = parts.map { |part| slugify(part) }
       parts.pop if parts.last == "index"
@@ -96,11 +102,13 @@ module Plombir
     private def self.normalize(permalink : String) : String
       path = permalink.strip
       path = "/" + path unless path.starts_with?("/")
+      return path if path.ends_with?(".html")
       path += "/" unless path.ends_with?("/")
       path
     end
 
     private def self.output_path(url : String) : String
+      return url.lchop("/") if url.ends_with?(".html")
       trimmed = url.strip("/")
       trimmed.empty? ? "index.html" : File.join(trimmed, "index.html")
     end
