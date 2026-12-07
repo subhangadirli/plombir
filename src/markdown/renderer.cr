@@ -188,30 +188,32 @@ module Plombir
           i += 1
         end
         body = body_lines.join("\n")
-        escaped_body = Markdown.escape(body)
+        highlighted = Highlighter.highlight(body, language)
 
-        if title
+        if title || !language.empty?
           lang_attr = language.empty? ? "" : " data-lang=\"#{Markdown.escape(language)}\""
           io << "<div class=\"code-block\"" << lang_attr << ">\n"
-          io << "<div class=\"code-header\"><span class=\"code-title\">" << Markdown.escape(title) << "</span>"
-          unless language.empty?
-            io << "<span class=\"code-lang\">" << Markdown.escape(language) << "</span>"
+          if title
+            io << "<div class=\"code-header\"><span class=\"code-title\">" << Markdown.escape(title) << "</span>"
+            unless language.empty?
+              io << "<span class=\"code-lang\">" << Markdown.escape(language) << "</span>"
+            end
+            io << "</div>\n"
           end
-          io << "</div>\n"
-          emit_pre_code(language, escaped_body, io)
+          emit_pre_code(language, highlighted, io)
           io << "</div>\n"
         else
-          emit_pre_code(language, escaped_body, io)
+          emit_pre_code(language, highlighted, io)
         end
         i
       end
 
-      private def emit_pre_code(language : String, escaped_body : String, io : IO) : Nil
+      private def emit_pre_code(language : String, highlighted_body : String, io : IO) : Nil
         if language.empty?
-          io << "<pre><code>" << escaped_body << "</code></pre>\n"
+          io << "<pre><code>" << highlighted_body << "</code></pre>\n"
         else
           io << "<pre><code class=\"language-" << Markdown.escape(language) << "\">"
-          io << escaped_body << "</code></pre>\n"
+          io << highlighted_body << "</code></pre>\n"
         end
       end
 

@@ -22,7 +22,22 @@ Supported:
   GitHub-style callouts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`,
   `> [!WARNING]`, `> [!CAUTION]`, with optional custom titles).
 - Fenced code blocks (`` ``` `` or `~~~`, preserving internal blank
-  lines, optional language class, and optional `title="filename"`).
+  lines, optional language class, and optional `title="filename"`),
+  with built-in zero-JS syntax highlighting (see `adr/013-syntax-highlighting.md`).
+
+## Syntax highlighting
+
+Fenced blocks with a language or `title="..."` render inside
+`<div class="code-block" data-lang="...">` wrapping
+`<pre><code class="language-...">`. Built-in tokenizers cover `bash`/`sh`,
+`yaml`/`yml`, `json`/`jsonc`, `toml`/`ini`/`env`, `dockerfile`, `nginx`/`conf`,
+`crystal`/`ruby`, `js`/`ts`, `html`/`xml`/`svg`, `css`, `sql`, and `diff`.
+Unknown languages render escaped plain text.
+
+Style tokens in CSS with `.hl-k` (keyword), `.hl-s` (string), `.hl-c`
+(comment), `.hl-n` (number/literal), `.hl-t` (type/tag/section),
+`.hl-p` (property/key/attribute), `.hl-v` (variable/flag), `.hl-a`
+(diff added), and `.hl-d` (diff removed).
 
 Notes:
 

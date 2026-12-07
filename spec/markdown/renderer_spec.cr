@@ -35,6 +35,12 @@ describe Plombir::Markdown do
 
   it "preserves blank lines inside fenced code blocks and supports tilde fences" do
     source = <<-MD
+    ```
+    line one
+
+    line two
+    ```
+
     ```yaml
     services:
       app:
@@ -53,10 +59,13 @@ describe Plombir::Markdown do
 
     html = Plombir::Markdown.render(source)
 
-    html.should contain("<pre><code class=\"language-yaml\">services:\n  app:\n    image: omicron:latest\n\n    ports:\n      - &quot;8080:8080&quot;</code></pre>")
+    html.should contain("<pre><code>line one\n\nline two</code></pre>")
+    html.should contain("<div class=\"code-block\" data-lang=\"yaml\">\n<pre><code class=\"language-yaml\">")
+    html.should contain("<span class=\"hl-p\">services</span>:")
+    html.should contain("\n\n    <span class=\"hl-p\">ports</span>:")
     html.should contain("<div class=\"code-block\" data-lang=\"sh\">")
     html.should contain("<span class=\"code-title\">install.sh</span>")
-    html.should contain("echo &quot;line 1&quot;\n\necho &quot;line 2&quot;")
+    html.should contain("<span class=\"hl-s\">&quot;line 1&quot;</span>\n\necho <span class=\"hl-s\">&quot;line 2&quot;</span>")
   end
 
   it "generates unique heading IDs and extracts TOC rows" do
