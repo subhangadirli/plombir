@@ -45,7 +45,8 @@ module Plombir
         Template::EngineV0.render(layout_source, context, file, includes, components, assets)
       end
 
-      # Loads `layouts/<layout_name>.html` from *layouts_dir* and renders it.
+      # Loads `layouts/<layout_name>.html` from *layouts_dir* (falling back
+      # to *fallback_layouts_dir* when a theme is active) and renders it.
       # A layout with a frontmatter `layout:` parent renders inside that
       # parent first (its `{{ content }}` receives this layout's output),
       # up to `MAX_CHAIN_DEPTH`. Raises `LayoutNotFound` listing
@@ -64,13 +65,17 @@ module Plombir
         partials : Partials? = nil,
         components : Components? = nil,
         assets : Hash(String, String) = {} of String => String,
+        fallback_layouts_dir : String? = nil,
+        fallback_components_dir : String? = nil,
       ) : String
+        effective_fallback_components = fallback_components_dir || fallback_layouts_dir.try { |dir| File.join(File.dirname(dir), "components") }
         render_chain(
           body_html,
           layout_name,
           layouts_dir,
-          partials || partial_sources(layouts_dir),
-          components || component_sources(File.join(File.dirname(layouts_dir), "components")),
+          fallback_layouts_dir,
+          partials || partial_sources(layouts_dir, fallback_layouts_dir),
+          components || component_sources(File.join(File.dirname(layouts_dir), "components"), effective_fallback_components),
           vars,
           file,
           line,
@@ -79,37 +84,62 @@ module Plombir
         )
       end
 
+      # Resolves `layouts/<layout_name>.html` checking *layouts_dir* first,
+      # then *fallback_layouts_dir* when present. Returns `nil` if absent.
+      def self.find_layout_path(layout_name : String, layouts_dir : String, fallback_layouts_dir : String? = nil) : String?
+        primary = File.join(layouts_dir, "#{layout_name}.html")
+        return primary if File.file?(primary)
+        if fallback_layouts_dir
+          secondary = File.join(fallback_layouts_dir, "#{layout_name}.html")
+          return secondary if File.file?(secondary)
+        end
+        nil
+      end
+
       # Loads every `layouts/*.html` body as an includable partial
-      # (basename → body without frontmatter). A layout's `layout:`
-      # parent is ignored here — includes inline the raw body only.
-      # Callers rendering many pages build this once and pass it to
-      # `render_file` instead of re-reading the directory per page.
+      # (basename → body without frontmatter). When *fallback_layouts_dir*
+      # is set, theme partials load first so site partials override them.
+      # A layout's `layout:` parent is ignored here — includes inline the
+      # raw body only. Callers rendering many pages build this once and
+      # pass it to `render_file` instead of re-reading the directory per page.
       #
       # ```
       # Page.partial_sources("layouts") # => {"header" => "<header>…"}
       # ```
-      def self.partial_sources(layouts_dir : String) : Partials
+      def self.partial_sources(layouts_dir : String, fallback_layouts_dir : String? = nil) : Partials
         partials = Partials.new
-        return partials unless Dir.exists?(layouts_dir)
-        Dir.glob(File.join(layouts_dir, "*.html")).each do |path|
-          partials[File.basename(path, ".html")] = Frontmatter.parse(File.read(path), path).body
+        if fallback_layouts_dir && Dir.exists?(fallback_layouts_dir)
+          Dir.glob(File.join(fallback_layouts_dir, "*.html")).each do |path|
+            partials[File.basename(path, ".html")] = Frontmatter.parse(File.read(path), path).body
+          end
+        end
+        if Dir.exists?(layouts_dir)
+          Dir.glob(File.join(layouts_dir, "*.html")).each do |path|
+            partials[File.basename(path, ".html")] = Frontmatter.parse(File.read(path), path).body
+          end
         end
         partials
       end
 
       # Loads every `components/*.html` body as a component source
-      # (basename → body without frontmatter), mirroring
-      # `partial_sources`. Callers rendering many pages build this
-      # once and pass it to `render_file`.
+      # (basename → body without frontmatter), mirroring `partial_sources`.
+      # When *fallback_components_dir* is set, theme components load first
+      # so site components override them.
       #
       # ```
       # Page.component_sources("components") # => {"PostCard" => "<article>…"}
       # ```
-      def self.component_sources(components_dir : String) : Components
+      def self.component_sources(components_dir : String, fallback_components_dir : String? = nil) : Components
         sources = Components.new
-        return sources unless Dir.exists?(components_dir)
-        Dir.glob(File.join(components_dir, "*.html")).each do |path|
-          sources[File.basename(path, ".html")] = Frontmatter.parse(File.read(path), path).body
+        if fallback_components_dir && Dir.exists?(fallback_components_dir)
+          Dir.glob(File.join(fallback_components_dir, "*.html")).each do |path|
+            sources[File.basename(path, ".html")] = Frontmatter.parse(File.read(path), path).body
+          end
+        end
+        if Dir.exists?(components_dir)
+          Dir.glob(File.join(components_dir, "*.html")).each do |path|
+            sources[File.basename(path, ".html")] = Frontmatter.parse(File.read(path), path).body
+          end
         end
         sources
       end
@@ -121,6 +151,7 @@ module Plombir
         body_html : String,
         layout_name : String,
         layouts_dir : String,
+        fallback_layouts_dir : String?,
         includes : Partials,
         components : Components,
         vars : Context,
@@ -132,25 +163,32 @@ module Plombir
         if chain.size > MAX_CHAIN_DEPTH
           raise LayoutChainTooDeep.new(file, chain)
         end
-        path = File.join(layouts_dir, "#{layout_name}.html")
-        unless File.file?(path)
-          raise LayoutNotFound.new(file, line, layout_name, available_layouts(layouts_dir))
+        path = find_layout_path(layout_name, layouts_dir, fallback_layouts_dir)
+        unless path
+          raise LayoutNotFound.new(file, line, layout_name, available_layouts(layouts_dir, fallback_layouts_dir))
         end
         document = Frontmatter.parse(File.read(path), path)
         inner = render(body_html, document.body, vars, file, includes, components, assets)
         parent = document.string?("layout").try(&.strip) || ""
         return inner if parent.empty?
-        render_chain(inner, parent, layouts_dir, includes, components, vars, file, line, chain + [parent], assets)
+        render_chain(inner, parent, layouts_dir, fallback_layouts_dir, includes, components, vars, file, line, chain + [parent], assets)
       end
 
-      # Returns sorted layout names (`default`, `post`, …) for *layouts_dir*.
+      # Returns sorted layout names (`default`, `post`, …) across
+      # *layouts_dir* and optional *fallback_layouts_dir*.
       #
       # ```
       # Page.available_layouts("layouts") # => ["default", "post"]
       # ```
-      def self.available_layouts(layouts_dir : String) : Array(String)
-        return [] of String unless Dir.exists?(layouts_dir)
-        Dir.glob(File.join(layouts_dir, "*.html")).map { |path| File.basename(path, ".html") }.sort
+      def self.available_layouts(layouts_dir : String, fallback_layouts_dir : String? = nil) : Array(String)
+        names = Set(String).new
+        if fallback_layouts_dir && Dir.exists?(fallback_layouts_dir)
+          Dir.glob(File.join(fallback_layouts_dir, "*.html")).each { |path| names << File.basename(path, ".html") }
+        end
+        if Dir.exists?(layouts_dir)
+          Dir.glob(File.join(layouts_dir, "*.html")).each { |path| names << File.basename(path, ".html") }
+        end
+        names.to_a.sort
       end
     end
 

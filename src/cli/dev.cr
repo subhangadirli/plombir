@@ -42,9 +42,10 @@ module Plombir
         return 2 if options.nil?
 
         config = Plombir::Config.load_with_warnings(directory, error)
+        theme_dir = Plombir::Theme::Resolver.resolve(directory, config)
         output = config.build.output
         future = args.includes?("--future")
-        context = Plombir::Build::Context.new(directory, output, false, config.schemas, config.permalink_patterns, config.site, false, future, config.collection_sorts, config.redirects)
+        context = build_context(directory, config, theme_dir, future)
         rebuilder = Plombir::Build::Incremental::Rebuilder.new(context)
         result = rebuilder.full
         Build.print_summary(result, io)
@@ -61,9 +62,10 @@ module Plombir
 
         io.puts ""
         io.puts "Serving #{output}/ at #{config_root.url} (rebuilding on change)"
-        io.puts "Watching content/ layouts/ public/ assets/ _data/ plombir.yml for changes"
+        io.puts "Watching content/ layouts/ public/ assets/ _data/ themes/ plombir.yml for changes"
         io.puts "Press Ctrl+C to stop"
-        watcher = Plombir::Watcher::Watcher.new(directory)
+        extra_roots = external_theme_watch(directory, theme_dir)
+        watcher = Plombir::Watcher::Watcher.new(directory, extra_roots: extra_roots)
         Signal::INT.trap do
           watcher.stop
           server.close
@@ -74,10 +76,10 @@ module Plombir
         end
         spawn { server.start }
         watcher.watch do |batch|
-          rebuild_batch(rebuilder, batch, reloader, io, error)
+          rebuild_batch(rebuilder, batch, reloader, directory, future, io, error)
         end
         0
-      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
+      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error | Plombir::Theme::Error
         error.puts ex.message
         1
       rescue ex : Plombir::Config::Error
@@ -93,13 +95,45 @@ module Plombir
       # Incremental tiers print one `↻ rebuilt <source> → <url>` line
       # per page (roadmap §5.2.5); full rebuilds print a summary so a
       # 200-page site does not spam 200 lines.
+      private def self.build_context(directory : String, config : Plombir::Config::Config, theme_dir : String?, future : Bool) : Plombir::Build::Context
+        Plombir::Build::Context.new(
+          directory,
+          config.build.output,
+          false,
+          config.schemas,
+          config.permalink_patterns,
+          config.site,
+          false,
+          future,
+          config.collection_sorts,
+          config.redirects,
+          theme_dir,
+          config.theme_config
+        )
+      end
+
+      private def self.external_theme_watch(directory : String, theme_dir : String?) : Array(Tuple(String, Plombir::Watcher::Kind))
+        return [] of Tuple(String, Plombir::Watcher::Kind) unless theme_dir
+        root_prefix = File.expand_path(directory) + File::SEPARATOR
+        expanded = File.expand_path(theme_dir)
+        return [] of Tuple(String, Plombir::Watcher::Kind) if expanded.starts_with?(root_prefix)
+        [{expanded, Plombir::Watcher::Kind::Theme}]
+      end
+
       private def self.rebuild_batch(
         rebuilder : Plombir::Build::Incremental::Rebuilder,
         batch : Array(Plombir::Watcher::Event),
         reloader : Plombir::LiveReload::Reloader,
+        directory : String,
+        future : Bool,
         io : IO,
         error : IO,
       ) : Nil
+        if batch.any? { |event| event.kind == Plombir::Watcher::Kind::Config }
+          config = Plombir::Config.load_with_warnings(directory, error)
+          theme_dir = Plombir::Theme::Resolver.resolve(directory, config)
+          rebuilder.context = build_context(directory, config, theme_dir, future)
+        end
         report = rebuilder.rebuild(batch)
         return if report.pages == 0
         if report.tier == Plombir::Build::Incremental::Tier::Full || report.files.empty?
@@ -110,8 +144,10 @@ module Plombir
           end
         end
         reloader.notify
-      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error
+      rescue ex : Plombir::Build::Error | Plombir::Frontmatter::Error | Plombir::Router::Conflict | Plombir::Router::InvalidRedirect | Plombir::Renderer::LayoutNotFound | Plombir::Content::Data::Error | Plombir::Theme::Error
         error.puts ex.message
+      rescue ex : Plombir::Config::Error
+        error.puts "✖ Invalid configuration\n\n#{ex.message}\n\nFix plombir.yml and save again."
       rescue ex : Exception
         error.puts "✖ Rebuild failed\n\n#{ex.message}"
       end

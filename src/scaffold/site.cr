@@ -35,19 +35,22 @@ module Plombir
       getter root : String
       getter name : String
       getter template : String
+      @parent : String
 
-      def initialize(@name : String, parent : String = Dir.current, @template : String = "default")
+      def initialize(@name : String, @parent : String = Dir.current, @template : String = "default")
         @root = if Path[@name].absolute?
                   File.expand_path(@name)
                 else
-                  File.expand_path(File.join(parent, @name))
+                  File.expand_path(File.join(@parent, @name))
                 end
       end
 
       # Creates the site directory tree and writes every template file.
       #
       # Raises `Site::Error` when the target already exists, the name
-      # is blank, or the template name is unknown.
+      # is blank, or the template name is unknown. External templates
+      # (local directories, `owner/repo[@ref]`, or Git URLs) are copied
+      # or cloned with `.git/` stripped so the new project starts fresh.
       def create : String
         validate_name!
         validate_template!
@@ -57,10 +60,12 @@ module Plombir
           DocsTemplates::FILES.each do |relative, key|
             write_docs_template(relative, key)
           end
-        else
+        elsif TEMPLATES.includes?(@template)
           FILES.each do |relative, key|
             write_template(relative, key)
           end
+        else
+          create_from_external!
         end
 
         @root
@@ -77,8 +82,24 @@ module Plombir
       end
 
       private def validate_template! : Nil
-        unless TEMPLATES.includes?(@template)
-          raise Error.new("Unknown template #{@template.inspect}.\n\nAvailable templates:\n  default\n  docs")
+        return if TEMPLATES.includes?(@template) || Theme::Source.external_template?(@template, @parent)
+        raise Error.new("Unknown template #{@template.inspect}.\n\nAvailable templates:\n  default\n  docs\n\nOr pass a local directory, GitHub repo (`owner/repo`), or Git URL.")
+      end
+
+      private def create_from_external! : Nil
+        if Theme::Source.local_path?(@template, @parent)
+          abs = File.expand_path(@template, @parent)
+          unless Dir.exists?(abs)
+            raise Error.new("Template directory not found: #{abs}.\n\nCheck the path and try again.")
+          end
+          if @root == abs || @root.starts_with?(abs + File::SEPARATOR)
+            raise Error.new("Cannot scaffold site #{@root.inspect} inside its own template directory #{abs.inspect}.")
+          end
+          Theme::Source.copy_directory(abs, @root, skip: Set{".git", "dist", ".plombir"})
+        else
+          parsed = Theme::Source.parse_remote(@template)
+          Theme::Source.git_clone(parsed.url, @root, parsed.ref)
+          FileUtils.rm_rf(File.join(@root, ".git"))
         end
       end
 

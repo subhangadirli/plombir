@@ -31,34 +31,33 @@ module Plombir
         end
       end
 
-      # Fingerprints every file under `<root>/assets/` into
-      # `<output_dir>/assets/` and writes the manifest. A missing
-      # `assets/` directory is fine (empty result, no manifest), so
-      # asset-less sites build exactly as before. Dotfiles (`.gitkeep`)
-      # are skipped: they are git artifacts, never site assets.
-      def self.run(root : String, output_dir : String) : Result
-        source = File.join(root, "assets")
-        return Result.new unless Dir.exists?(source)
-
-        discovered = [] of Tuple(String, String)
-        Dir.glob(File.join(source, "**", "*")).sort.each do |path|
-          next unless File.file?(path)
-          relative = Path[path].relative_to(source).to_s
-          next if File.basename(relative).starts_with?(".")
-          discovered << {path, relative}
+      # Fingerprints every file under `<theme_dir>/assets/` (when set)
+      # layered beneath `<root>/assets/` into `<output_dir>/assets/` and
+      # writes the manifest. Site files replace theme files with the same
+      # relative path. Missing `assets/` directories are fine (empty
+      # result, no manifest). Dotfiles (`.gitkeep`) are skipped.
+      def self.run(root : String, output_dir : String, theme_dir : String? = nil) : Result
+        layered = {} of String => String
+        if theme_dir
+          collect_assets(File.join(theme_dir, "assets"), layered)
         end
+        collect_assets(File.join(root, "assets"), layered)
+        return Result.new if layered.empty?
 
+        discovered = layered.keys.sort.map { |relative| {layered[relative], relative} }
         non_css, css_files = discovered.partition { |(_, rel)| !rel.downcase.ends_with?(".css") }
 
         files = {} of String => String
         warnings = [] of String
+        public_roots = [File.join(root, "public")]
+        public_roots << File.join(theme_dir, "public") if theme_dir
 
         non_css.each do |(path, relative)|
           stamped = Fingerprint.stamped(relative, Fingerprint.hash_file(path))
           destination = File.join(output_dir, "assets", stamped)
           Dir.mkdir_p(File.dirname(destination))
           FileUtils.cp(path, destination)
-          record_asset(root, relative, stamped, files, warnings)
+          record_asset(public_roots, relative, stamped, files, warnings)
         end
 
         css_files.each do |(path, relative)|
@@ -67,23 +66,32 @@ module Plombir
           destination = File.join(output_dir, "assets", stamped)
           Dir.mkdir_p(File.dirname(destination))
           File.write(destination, rewritten)
-          record_asset(root, relative, stamped, files, warnings)
+          record_asset(public_roots, relative, stamped, files, warnings)
         end
 
         Manifest.write(output_dir, files) unless files.empty?
         Result.new(files, warnings)
       end
 
+      private def self.collect_assets(source : String, target : Hash(String, String)) : Nil
+        return unless Dir.exists?(source)
+        Dir.glob(File.join(source, "**", "*")).sort.each do |path|
+          next unless File.file?(path)
+          relative = Path[path].relative_to(source).to_s
+          next if File.basename(relative).starts_with?(".")
+          target[relative] = path
+        end
+      end
+
       private def self.record_asset(
-        root : String,
+        public_roots : Array(String),
         relative : String,
         stamped : String,
         files : Hash(String, String),
         warnings : Array(String),
       ) : Nil
         files[relative] = File.join("assets", stamped)
-        shadow = File.join(root, "public", "assets", stamped)
-        if File.exists?(shadow)
+        if public_roots.any? { |pub| File.exists?(File.join(pub, "assets", stamped)) }
           warnings << "public/assets/#{stamped} shadows the fingerprinted asset #{relative.inspect} — public/ wins. Rename one of them."
         end
       end

@@ -129,4 +129,35 @@ describe Plombir::Scaffold::Site do
       end
     end
   end
+
+  it "scaffolds from a local template directory skipping .git and dist" do
+    with_tempdir do |dir|
+      starter = File.join(dir, "custom-starter")
+      Dir.mkdir_p(File.join(starter, "content"))
+      Dir.mkdir_p(File.join(starter, "layouts"))
+      Dir.mkdir_p(File.join(starter, "dist"))
+      File.write(File.join(starter, "content", "index.md"), "# From Local Starter\n")
+      File.write(File.join(starter, "layouts", "default.html"), "<main>{{ content }}</main>")
+      File.write(File.join(starter, "dist", "stale.html"), "nope")
+
+      root = Plombir::Scaffold::Site.new("my-site", dir, "./custom-starter").create
+      File.read(File.join(root, "content", "index.md")).should contain("From Local Starter")
+      Dir.exists?(File.join(root, "dist")).should be_false
+    end
+  end
+
+  it "scaffolds from a remote Git template repository with @ref and strips .git" do
+    with_tempdir do |dir|
+      repo = File.join(dir, "starter-repo")
+      create_spec_git_repo(repo, {
+        "plombir.yml"          => "site:\n  title: Starter\n",
+        "content/index.md"     => "# Hello from Git Template\n",
+        "layouts/default.html" => "<main>{{ content }}</main>",
+      }, tag: "v1.0.0")
+
+      root = Plombir::Scaffold::Site.new("from-git", dir, "file://#{repo}@v1.0.0").create
+      File.read(File.join(root, "content", "index.md")).should contain("Hello from Git Template")
+      Dir.exists?(File.join(root, ".git")).should be_false
+    end
+  end
 end

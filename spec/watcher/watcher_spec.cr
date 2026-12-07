@@ -9,6 +9,7 @@ describe Plombir::Watcher do
       Plombir::Watcher.classify("plombir.yml").should eq(Plombir::Watcher::Kind::Config)
       Plombir::Watcher.classify("public/notes.txt").should eq(Plombir::Watcher::Kind::Public)
       Plombir::Watcher.classify("_data/nav.yml").should eq(Plombir::Watcher::Kind::Data)
+      Plombir::Watcher.classify("themes/vitepress/layouts/default.html").should eq(Plombir::Watcher::Kind::Theme)
     end
 
     it "ignores generated output, dotfiles, strays, and backups" do
@@ -94,6 +95,26 @@ describe Plombir::Watcher do
         File.write(File.join(dir, "TODO.md"), "z")
 
         watcher.poll.should be_empty
+      end
+    end
+
+    it "watches extra roots (such as external local themes) with their assigned kind" do
+      with_tempdir do |dir|
+        site = File.join(dir, "site")
+        theme = File.join(dir, "shared-theme")
+        Dir.mkdir_p(File.join(site, "content"))
+        Dir.mkdir_p(File.join(theme, "layouts"))
+        layout = File.join(theme, "layouts", "default.html")
+        File.write(layout, "<main>{{ content }}</main>")
+
+        watcher = Plombir::Watcher::Watcher.new(site, extra_roots: [{theme, Plombir::Watcher::Kind::Theme}])
+        watcher.poll.should be_empty
+
+        File.write(layout, "<main class='v2'>{{ content }}</main>")
+        events = watcher.poll
+        events.size.should eq(1)
+        events.first.kind.should eq(Plombir::Watcher::Kind::Theme)
+        events.first.change.should eq(Plombir::Watcher::Change::Modified)
       end
     end
   end

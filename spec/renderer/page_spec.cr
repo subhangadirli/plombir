@@ -248,4 +248,40 @@ describe Plombir::Renderer::Page do
       Plombir::Renderer::Page.available_layouts(File.join(dir, "missing")).should eq([] of String)
     end
   end
+
+  it "layers fallback theme layouts, partials, components, and parent chains with site overrides winning" do
+    with_tempdir do |dir|
+      site_layouts = File.join(dir, "site", "layouts")
+      site_components = File.join(dir, "site", "components")
+      theme_layouts = File.join(dir, "theme", "layouts")
+      theme_components = File.join(dir, "theme", "components")
+      [site_layouts, site_components, theme_layouts, theme_components].each { |p| Dir.mkdir_p(p) }
+
+      File.write(File.join(theme_layouts, "default.html"), "<theme>{% include \"header\" %}{{ content }}{% component \"Badge\" label=\"v1\" %}</theme>")
+      File.write(File.join(theme_layouts, "post.html"), "---\nlayout: default\n---\n<theme-post>{{ content }}</theme-post>")
+      File.write(File.join(theme_layouts, "header.html"), "<h>theme-hdr</h>")
+      File.write(File.join(theme_components, "Badge.html"), "<span>theme:{{ label }}</span>")
+
+      # Site overrides header partial and Badge component while inheriting theme layouts.
+      File.write(File.join(site_layouts, "header.html"), "<h>site-hdr</h>")
+      File.write(File.join(site_components, "Badge.html"), "<span>site:{{ label }}</span>")
+
+      vars = Plombir::Renderer::Page::Context.new
+      rendered = Plombir::Renderer::Page.render_file(
+        "<p>Body</p>", "post", site_layouts, vars, "content/a.md",
+        fallback_layouts_dir: theme_layouts, fallback_components_dir: theme_components
+      )
+      rendered.should eq("<theme><h>site-hdr</h><theme-post><p>Body</p></theme-post><span>site:v1</span></theme>")
+
+      # Site child layout extending theme parent layout.
+      File.write(File.join(site_layouts, "post.html"), "---\nlayout: default\n---\n<site-post>{{ content }}</site-post>")
+      overridden = Plombir::Renderer::Page.render_file(
+        "<p>Body</p>", "post", site_layouts, vars, "content/a.md",
+        fallback_layouts_dir: theme_layouts, fallback_components_dir: theme_components
+      )
+      overridden.should eq("<theme><h>site-hdr</h><site-post><p>Body</p></site-post><span>site:v1</span></theme>")
+
+      Plombir::Renderer::Page.available_layouts(site_layouts, theme_layouts).should eq(["default", "header", "post"])
+    end
+  end
 end

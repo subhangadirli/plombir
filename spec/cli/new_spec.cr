@@ -78,4 +78,21 @@ describe Plombir::CLI::New do
       bad_err.to_s.should contain("Unknown template")
     end
   end
+
+  it "creates a site from an external local or git --template source" do
+    with_tempdir do |dir|
+      repo = File.join(dir, "template-repo")
+      create_spec_git_repo(repo, {
+        "content/index.md"     => "# External Starter\n",
+        "layouts/default.html" => "<html>{{ content }}</html>",
+      })
+
+      io, err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::New.call(["my-ext", "--template", "file://#{repo}"], dir, io, err).should eq(0)
+      err.to_s.should be_empty
+      io.to_s.should contain("✓ Created")
+      File.read(File.join(dir, "my-ext", "content", "index.md")).should contain("External Starter")
+      Dir.exists?(File.join(dir, "my-ext", ".git")).should be_false
+    end
+  end
 end

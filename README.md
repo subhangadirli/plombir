@@ -101,6 +101,7 @@ on Crystal `1.21` and `latest`.
 - `docs/content.md`: collections, frontmatter, permalinks, schemas, `check`.
 - `docs/markdown.md`: supported Markdown subset.
 - `docs/layouts.md`: layouts, inheritance, includes, components.
+- `docs/themes.md`: reusable themes, `remote_theme`, `theme_config`, external templates.
 - `docs/config.md`: every `plombir.yml` key and default.
 - `docs/deployment.md`: ship `dist/` to any static host.
 - `docs/troubleshooting.md`: every common error and its fix.

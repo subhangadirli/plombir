@@ -36,3 +36,10 @@ whole chain.
 Missing layouts fail the build listing the available names;
 missing includes and components additionally suggest the closest
 match — create the file or fix the reference.
+
+## Theme fallback
+
+When `theme:` or `remote_theme:` is set in `plombir.yml`, layouts,
+parent chains, includes, and components fall back to the active theme
+whenever a file is not present in your site's own `layouts/` or
+`components/` directory. See `themes.md`.

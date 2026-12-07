@@ -61,32 +61,45 @@ module Plombir
         vars
       end
 
-      # Binds *value* and its `site.` alias into *vars*.
-      private def self.bind(key : String, value : Value, vars : Hash(String, Value)) : Nil
+      # Flattens an already-parsed YAML *mapping* under *prefix* (e.g.
+      # `"theme"`), without adding `site.` aliases. Shared by
+      # `Theme::Manifest` so `_data/` and `theme.*` expose identical
+      # template value shapes and diagnostics.
+      def self.flatten_yaml_mapping(mapping : Hash(YAML::Any, YAML::Any), prefix : String, file : String) : Hash(String, Value)
+        vars = {} of String => Value
+        mapping.each do |raw_key, child|
+          label = raw_key.as_s? || raw_key.to_s
+          flatten_yaml(child, "#{prefix}.#{label}", file, vars, alias_site: false)
+        end
+        vars
+      end
+
+      # Binds *value* and (when *alias_site* is true) its `site.` alias into *vars*.
+      private def self.bind(key : String, value : Value, vars : Hash(String, Value), alias_site : Bool = true) : Nil
         vars[key] = value
-        vars["site." + key] = value
+        vars["site." + key] = value if alias_site
       end
 
       # Flattens one YAML node at *key*.
-      private def self.flatten_yaml(node : YAML::Any, key : String, file : String, vars : Hash(String, Value)) : Nil
+      private def self.flatten_yaml(node : YAML::Any, key : String, file : String, vars : Hash(String, Value), alias_site : Bool = true) : Nil
         raw = node.raw
         case raw
         when Nil
-          bind(key, nil, vars)
+          bind(key, nil, vars, alias_site)
         when String
-          bind(key, raw, vars)
+          bind(key, raw, vars, alias_site)
         when Bool
-          bind(key, raw, vars)
+          bind(key, raw, vars, alias_site)
         when Int, Float
-          bind(key, raw.to_s, vars)
+          bind(key, raw.to_s, vars, alias_site)
         when Array
-          bind(key, yaml_array(node.as_a, key, file), vars)
+          bind(key, yaml_array(node.as_a, key, file), vars, alias_site)
         when Hash
           mapping = node.as_h
           return if mapping.empty?
           mapping.each do |raw_key, child|
             label = raw_key.as_s? || raw_key.to_s
-            flatten_yaml(child, "#{key}.#{label}", file, vars)
+            flatten_yaml(child, "#{key}.#{label}", file, vars, alias_site)
           end
         else
           raise Error.new(file, shape_message(file, key))

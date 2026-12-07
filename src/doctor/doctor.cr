@@ -65,6 +65,10 @@ module Plombir
       has_content = Dir.exists?(content_dir)
       has_layouts = Dir.exists?(layouts_dir)
 
+      theme_dir, theme_check = check_theme(root)
+      results << theme_check if theme_check
+      theme_layouts = theme_dir.try { |dir| File.join(dir, "layouts") }
+
       if has_content
         results << CheckResult.new("content/", "#{Content.discover(root, drafts: true).size} pages")
       else
@@ -74,8 +78,8 @@ module Plombir
         ))
       end
 
-      available = Renderer::Page.available_layouts(layouts_dir)
-      if has_layouts
+      available = Renderer::Page.available_layouts(layouts_dir, theme_layouts)
+      if has_layouts || (theme_layouts && Dir.exists?(theme_layouts))
         results << CheckResult.new("layouts/", "#{available.size} layouts")
       else
         results << CheckResult.new("layouts/", "", Finding.new(
@@ -89,7 +93,7 @@ module Plombir
         entries, frontmatter = load_entries(root)
         results.concat(frontmatter)
         results << check_routes(entries)
-        results << check_layout_refs(entries, layouts_dir, available)
+        results << check_layout_refs(entries, layouts_dir, theme_layouts, available)
       end
       results << check_ports(ports)
 
@@ -177,14 +181,40 @@ module Plombir
       ))
     end
 
+    private def self.check_theme(root : String) : Tuple(String?, CheckResult?)
+      config = begin
+        Config.load(root)
+      rescue Config::Error
+        return {nil, nil}
+      end
+      return {nil, nil} unless config.theme || config.remote_theme
+
+      resolved = Theme::Resolver.resolve(root, config, fetch_remote: false)
+      if resolved
+        label = config.theme || "#{config.remote_theme} (cached)"
+        {resolved, CheckResult.new("theme", label)}
+      else
+        {nil, CheckResult.new("theme", "", Finding.new(
+          "Remote theme #{config.remote_theme.inspect} is not cached yet.",
+          "Run `plombir build` or `plombir theme update` to fetch it."
+        ))}
+      end
+    rescue ex : Theme::Error
+      {nil, CheckResult.new("theme", "", Finding.new(
+        ex.message.to_s,
+        "Install the theme with `plombir theme add <source>` or fix `theme:` in plombir.yml."
+      ))}
+    end
+
     private def self.check_layout_refs(
       entries : Array({Content::Page, Frontmatter::Document}),
       layouts_dir : String,
+      theme_layouts : String?,
       available : Array(String),
     ) : CheckResult
       missing = entries.compact_map do |(page, document)|
         layout = document.layout
-        {page, layout} unless File.file?(File.join(layouts_dir, "#{layout}.html"))
+        {page, layout} unless Renderer::Page.find_layout_path(layout, layouts_dir, theme_layouts)
       end
       if missing.empty?
         CheckResult.new("layout refs", "all resolve")

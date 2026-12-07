@@ -42,6 +42,19 @@ describe Plombir::Assets::Rewrite do
     end
   end
 
+  it "checks fallback theme public directories for unfingerprinted assets" do
+    with_tempdir do |dir|
+      site_public = File.join(dir, "site", "public")
+      theme_public = File.join(dir, "theme", "public")
+      Dir.mkdir_p(File.join(theme_public, "assets"))
+      File.write(File.join(theme_public, "assets", "icon.svg"), "<svg/>")
+
+      result = Plombir::Assets::Rewrite.rewrite(%(<img src="/assets/icon.svg">), manifest, [site_public, theme_public])
+      result.html.should eq(%(<img src="/assets/icon.svg">))
+      result.missing.should be_empty
+    end
+  end
+
   it "reports references backed by nothing" do
     result = Plombir::Assets::Rewrite.rewrite(
       %(<img src="/assets/ghost.png"><img src="/assets/ghost.png?v=2">),

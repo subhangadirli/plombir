@@ -1,20 +1,22 @@
 module Plombir
   module CLI
-    # Implements `plombir new <name> [--template default|docs]`.
+    # Implements `plombir new <name> [--template default|docs|<path|repo>]`.
     module New
       def self.text : String
         String.build do |io|
           io << "Usage:\n"
-          io << "  plombir new <name> [--template default|docs]\n"
+          io << "  plombir new <name> [--template default|docs|<path|repo>]\n"
           io << "\n"
           io << "Create a minimal site that builds with zero configuration.\n"
           io << "Use `--template docs` for a technical documentation starter\n"
-          io << "(sidebar, TOC, prev/next, full-text search, dark/light theme).\n"
+          io << "(sidebar, TOC, prev/next, full-text search, dark/light theme),\n"
+          io << "or pass a local directory, `owner/repo[@ref]`, or Git URL.\n"
           io << "The name may be a plain directory name or a (relative or absolute) path.\n"
           io << "\n"
           io << "Example:\n"
           io << "  plombir new my-site\n"
           io << "  plombir new my-docs --template docs\n"
+          io << "  plombir new my-site --template owner/plombir-starter\n"
           io << "  plombir new /tmp/my-site\n"
         end
       end
@@ -70,12 +72,14 @@ module Plombir
           return 2
         end
 
-        unless Scaffold::Site::TEMPLATES.includes?(template)
+        unless Scaffold::Site::TEMPLATES.includes?(template) || Plombir::Theme::Source.external_template?(template, directory)
           error.puts "✖ Unknown template: #{template.inspect}"
           error.puts ""
           error.puts "Available templates:"
           error.puts "  default"
           error.puts "  docs"
+          error.puts ""
+          error.puts "Or pass a local directory, GitHub repo (`owner/repo`), or Git URL."
           return 2
         end
 
@@ -90,6 +94,9 @@ module Plombir
       rescue ex : Scaffold::Site::Error
         error.puts "✖ Could not create site"
         error.puts ""
+        error.puts ex.message
+        1
+      rescue ex : Plombir::Theme::Error
         error.puts ex.message
         1
       end

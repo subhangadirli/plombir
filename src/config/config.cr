@@ -65,8 +65,20 @@ module Plombir
       getter collections : Hash(String, CollectionConfig)
       getter redirects : Hash(String, String)
       getter warnings : Array(String)
+      getter theme : String?
+      getter remote_theme : String?
+      getter theme_config : Hash(YAML::Any, YAML::Any)
 
-      def initialize(@site : Site = Site.new, @build : Build = Build.new, @collections : Hash(String, CollectionConfig) = {} of String => CollectionConfig, @warnings : Array(String) = [] of String, @redirects : Hash(String, String) = {} of String => String)
+      def initialize(
+        @site : Site = Site.new,
+        @build : Build = Build.new,
+        @collections : Hash(String, CollectionConfig) = {} of String => CollectionConfig,
+        @warnings : Array(String) = [] of String,
+        @redirects : Hash(String, String) = {} of String => String,
+        @theme : String? = nil,
+        @remote_theme : String? = nil,
+        @theme_config : Hash(YAML::Any, YAML::Any) = {} of YAML::Any => YAML::Any,
+      )
       end
 
       # Permalink pattern for *collection*, if configured.
@@ -136,9 +148,15 @@ module Plombir
       build = parse_build(hash, file, warnings)
       collections = parse_collections(hash, file, warnings)
       redirects = parse_redirects(hash, file)
-      warn_unknown(hash, %w[site build collections redirects], "", file, warnings)
+      theme = parse_theme_key(hash, "theme", file)
+      remote_theme = parse_theme_key(hash, "remote_theme", file)
+      if theme && remote_theme
+        raise Error.new("#{file}: cannot set both `theme` and `remote_theme`. Pick one.")
+      end
+      theme_config = mapping(hash, "theme_config", file) || {} of YAML::Any => YAML::Any
+      warn_unknown(hash, %w[site build collections redirects theme remote_theme theme_config], "", file, warnings)
 
-      Config.new(site, build, collections, warnings, redirects)
+      Config.new(site, build, collections, warnings, redirects, theme, remote_theme, theme_config)
     rescue ex : YAML::ParseException
       raise Error.new("#{file} has invalid YAML: #{ex.message}")
     end
@@ -162,6 +180,15 @@ module Plombir
       warn_unknown(section, %w[output], "build.", file, warnings)
       raise Error.new("#{file}: build.output must not be blank.") if output.strip.empty?
       Build.new(output)
+    end
+
+    private def self.parse_theme_key(hash : Hash(YAML::Any, YAML::Any), key : String, file : String) : String?
+      raw = hash[YAML::Any.new(key)]?
+      return nil if raw.nil? || raw.raw.nil?
+      value = raw.as_s? || raise Error.new("#{file}: #{key} must be a string.")
+      stripped = value.strip
+      raise Error.new("#{file}: #{key} must not be blank.") if stripped.empty?
+      stripped
     end
 
     private def self.parse_redirects(hash : Hash(YAML::Any, YAML::Any), file : String) : Hash(String, String)

@@ -16,6 +16,7 @@ module Plombir
       Config  # plombir.yml — full rebuild
       Public  # public/** — copy through
       Data    # _data/** — full rebuild (every page can read it)
+      Theme   # themes/** or external theme — full rebuild
     end
 
     # How the file changed between two snapshots.
@@ -56,6 +57,7 @@ module Plombir
       when "assets"  then Kind::Asset
       when "public"  then Kind::Public
       when "_data"   then Kind::Data
+      when "themes"  then Kind::Theme
       else
         Kind::Config if path == "plombir.yml"
       end
@@ -78,8 +80,9 @@ module Plombir
       getter root : String
 
       @snapshot : Hash(String, Entry)
+      @extra_roots : Array(Tuple(String, Kind))
 
-      def initialize(@root : String, @interval_ms : Int32 = 50, @debounce_ms : Int32 = 75)
+      def initialize(@root : String, @interval_ms : Int32 = 50, @debounce_ms : Int32 = 75, @extra_roots : Array(Tuple(String, Kind)) = [] of Tuple(String, Kind))
         @snapshot = take_snapshot
         @stopped = Atomic(Bool).new(false)
       end
@@ -132,18 +135,18 @@ module Plombir
         current.each do |path, entry|
           previous = old[path]?
           if previous.nil?
-            if kind = Plombir::Watcher.classify(path)
+            if kind = classify_snapshot_path(path)
               events << Event.new(kind, path, Change::Created)
             end
           elsif previous.mtime != entry.mtime || previous.size != entry.size
-            if kind = Plombir::Watcher.classify(path)
+            if kind = classify_snapshot_path(path)
               events << Event.new(kind, path, Change::Modified)
             end
           end
         end
         old.each_key do |path|
           unless current.has_key?(path)
-            if kind = Plombir::Watcher.classify(path)
+            if kind = classify_snapshot_path(path)
               events << Event.new(kind, path, Change::Deleted)
             end
           end
@@ -151,34 +154,53 @@ module Plombir
         events.sort_by(&.path)
       end
 
+      private def classify_snapshot_path(path : String) : Kind?
+        @extra_roots.each_with_index do |(_, kind), index|
+          prefix = "@extra#{index}/"
+          if path.starts_with?(prefix)
+            return nil if IGNORED_SUFFIXES.any? { |suffix| path.ends_with?(suffix) }
+            return kind
+          end
+        end
+        Plombir::Watcher.classify(path)
+      end
+
       private def take_snapshot : Hash(String, Entry)
         entries = {} of String => Entry
+        scan_tree(@root, "", entries, skip_root_dirs: true)
+        @extra_roots.each_with_index do |(dir, _), index|
+          next unless Dir.exists?(dir)
+          scan_tree(dir, "@extra#{index}/", entries, skip_root_dirs: false)
+        end
+        entries
+      end
+
+      private def scan_tree(base_dir : String, key_prefix : String, entries : Hash(String, Entry), skip_root_dirs : Bool) : Nil
         stack = [""] of String
         until stack.empty?
           relative = stack.pop
-          absolute = relative.empty? ? @root : File.join(@root, relative)
+          absolute = relative.empty? ? base_dir : File.join(base_dir, relative)
           children = begin
             Dir.children(absolute)
           rescue File::NotFoundError | IO::Error
             # Root vanished mid-watch (e.g. tempdir cleanup racing the
-            # poll fiber in specs): report empty instead of crashing
+            # poll fiber in specs): stop cleanly instead of crashing
             # the fiber with an unhandled exception.
-            return {} of String => Entry
+            return
           end
           children.each do |child|
             next if child.starts_with?(".")
             child_relative = relative.empty? ? child : File.join(relative, child)
             child_absolute = File.join(absolute, child)
             if Dir.exists?(child_absolute) && !File.symlink?(child_absolute)
-              stack << child_relative unless SKIP_DIRS.includes?(child_relative)
+              stack << child_relative unless skip_root_dirs && SKIP_DIRS.includes?(child_relative)
             else
               if info = File.info?(child_absolute)
-                entries[child_relative] = Entry.new(info.modification_time, info.size)
+                entries[key_prefix + child_relative] = Entry.new(info.modification_time, info.size)
               end
             end
           end
         end
-        entries
       end
     end
   end

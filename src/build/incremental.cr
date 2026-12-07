@@ -138,6 +138,8 @@ module Plombir
       # Stateful dev-loop rebuilder: `full` for the initial build,
       # `rebuild` per watcher batch.
       class Rebuilder
+        property context : Context
+
         def initialize(@context : Context)
           @graph = DependencyGraph.load(cache_path)
         end
@@ -171,6 +173,9 @@ module Plombir
           end
           if kinds.includes?(Watcher::Kind::Data)
             return full_as(Tier::Full, "_data changed", started)
+          end
+          if kinds.includes?(Watcher::Kind::Theme)
+            return full_as(Tier::Full, "theme changed", started)
           end
           if paginated_site?
             return full_as(Tier::Full, "pagination changed", started)
@@ -284,6 +289,7 @@ module Plombir
           routes = Pipeline.resolve(entries, @context.patterns)
           collections = Pipeline.collection_vars(entries, routes, @context.sorts)
           content_data = Content::Data.load(@context.root)
+          theme_vars = Theme::Manifest.load_vars(@context.theme_dir, @context.theme_config)
           navigation = Pipeline.build_navigation(entries, routes, collections, content_data)
           assets = Assets::Manifest.read(@context.output_dir) || {} of String => String
           files = targets.map do |relative|
@@ -292,7 +298,7 @@ module Plombir
             route = routes[relative]
             destination = File.join(@context.output_dir, route.output_path)
             Dir.mkdir_p(File.dirname(destination))
-            File.write(destination, Pipeline.render_one(entry, route, @context, collections, nil, nil, assets, [] of String, {} of String => Renderer::Page::Value, content_data, navigation[route.url]?))
+            File.write(destination, Pipeline.render_one(entry, route, @context, collections, nil, nil, assets, [] of String, {} of String => Renderer::Page::Value, content_data, navigation[route.url]?, theme_vars))
 
             record = graph.pages[relative]
             old_layout = record.layout
@@ -331,8 +337,9 @@ module Plombir
         # (see ADR-008). File checks only, no discovery cost.
         private def taxonomy_layouts_present? : Bool
           layouts = @context.layouts_dir
-          %w[tag.html tags.html category.html categories.html].any? do |name|
-            File.file?(File.join(layouts, name))
+          theme_layouts = @context.theme_layouts_dir
+          %w[tag tags category categories].any? do |name|
+            !Renderer::Page.find_layout_path(name, layouts, theme_layouts).nil?
           end
         end
 
