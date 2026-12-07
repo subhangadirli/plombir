@@ -1,14 +1,19 @@
 # Plombir::Markdown renders a zero-dependency documentation-ready
 # CommonMark/GFM subset to HTML and extracts section headings for TOCs
-# (see `docs/adr/001-markdown-renderer.md` and `docs/adr/012-docs-markdown.md`).
+# (see `docs/adr/001-markdown-renderer.md`, `012-docs-markdown.md`,
+# `013-syntax-highlighting.md`, and `018-docs-markdown-polish.md`).
 #
-# Supported blocks: headings (`h1`–`h6`, with automatic unique `id` slugs on
-# `h2`–`h6`), paragraphs, fenced code blocks (`` ``` `` / `~~~`, preserving
-# blank lines and optional `title="..."`), GFM tables with column alignment,
+# Supported blocks: headings (`h1`–`h6`, with unique `id` slugs and
+# clickable `.heading-anchor` links on `h2`–`h6`), paragraphs, fenced
+# code blocks (`` ``` `` / `~~~`, preserving blank lines, `title="..."`,
+# and build-time syntax highlighting), GFM tables with column alignment,
 # GitHub-style callouts (`> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`),
-# blockquotes, nested ordered/unordered lists, task lists, and horizontal
-# rules. Supported inline spans: code, images, links, bold, italic, and
-# strikethrough. Raw HTML is always escaped, never injected.
+# Markdown tabs (`:::tabs` / `:::tab Label` ... `:::`), blockquotes,
+# nested ordered/unordered lists (including indented code blocks and
+# multi-paragraph list items), task lists, footnotes, and horizontal rules.
+# Supported inline spans: code, bare autolinks, images, inline and
+# reference-style links, footnote refs, bold, italic, and strikethrough.
+# Raw HTML is always escaped, never injected.
 module Plombir
   module Markdown
     # One extracted section heading (`h2`–`h6`) with its plain display text
@@ -44,6 +49,45 @@ module Plombir
       end
     end
 
+    # Shared document-wide reference definitions and footnote state
+    # threaded across nested renderers (callouts, list items, tabs).
+    private class DocumentState
+      getter used_ids : Set(String)
+      getter references : Hash(String, Tuple(String, String?))
+      getter footnote_defs : Hash(String, String)
+      getter used_footnotes : Array(Tuple(String, Int32))
+
+      def initialize
+        @used_ids = Set(String).new
+        @references = {} of String => Tuple(String, String?)
+        @footnote_defs = {} of String => String
+        @used_footnotes = [] of Tuple(String, Int32)
+        @footnote_numbers = {} of String => Int32
+      end
+
+      def unique_id(base : String) : String
+        candidate = base
+        suffix = 2
+        while @used_ids.includes?(candidate)
+          candidate = "#{base}-#{suffix}"
+          suffix += 1
+        end
+        @used_ids << candidate
+        candidate
+      end
+
+      def use_footnote(id : String) : Int32?
+        return nil unless @footnote_defs.has_key?(id)
+        if existing = @footnote_numbers[id]?
+          return existing
+        end
+        num = @used_footnotes.size + 1
+        @footnote_numbers[id] = num
+        @used_footnotes << {id, num}
+        num
+      end
+    end
+
     # Renders a Markdown document to an HTML fragment (no `<html>` shell).
     #
     # ```
@@ -60,7 +104,8 @@ module Plombir
     # result.headings.first.id # => "quick-start"
     # ```
     def self.render_with_toc(source : String) : Result
-      renderer = Renderer.new(source)
+      state = DocumentState.new
+      renderer = Renderer.new(source, state, collect_headings: true, top_level: true)
       html = renderer.render
       Result.new(html, renderer.headings)
     end
@@ -71,20 +116,21 @@ module Plombir
     end
 
     private class Renderer
-      CALLOUT_KINDS = {"note", "tip", "important", "warning", "caution"}
-
       getter headings : Array(Heading)
 
       def initialize(
         @source : String,
-        @used_ids : Set(String) = Set(String).new,
+        @state : DocumentState = DocumentState.new,
         @collect_headings : Bool = true,
+        @top_level : Bool = false,
       )
         @headings = [] of Heading
       end
 
       def render : String
-        lines = @source.gsub("\r\n", "\n").gsub('\r', '\n').split('\n')
+        raw_lines = @source.gsub("\r\n", "\n").gsub('\r', '\n').split('\n')
+        lines = @top_level ? extract_definitions(raw_lines) : raw_lines
+
         String.build do |io|
           i = 0
           while i < lines.size
@@ -95,6 +141,8 @@ module Plombir
 
             if fence = fence_open(lines[i])
               i = render_fenced(lines, i, fence, io)
+            elsif tabs = tabs_open(lines[i])
+              i = render_tabs(lines, i, tabs, io)
             elsif heading = parse_heading(lines[i])
               render_heading(heading[0], heading[1], io)
               i += 1
@@ -111,7 +159,77 @@ module Plombir
               i = render_paragraph(lines, i, io)
             end
           end
+
+          render_footnotes(io) if @top_level && !@state.used_footnotes.empty?
         end
+      end
+
+      # Pre-scans top-level link reference definitions (`[id]: url "title"`)
+      # and footnote definitions (`[^id]: text`), skipping fenced code blocks,
+      # and returns the remaining content lines.
+      private def extract_definitions(lines : Array(String)) : Array(String)
+        kept = [] of String
+        in_fence : Tuple(Char, Int32)? = nil
+        i = 0
+        while i < lines.size
+          line = lines[i]
+          if fence = in_fence
+            kept << line
+            in_fence = nil if fence_close?(line, fence[0], fence[1])
+            i += 1
+            next
+          end
+
+          if opener = fence_open(line)
+            in_fence = {opener[0], opener[1]}
+            kept << line
+            i += 1
+            next
+          end
+
+          if fn = line.match(/^\s{0,3}\[\^([A-Za-z0-9_-]+)\]:\s*(.*)$/)
+            id = fn[1]
+            parts = [fn[2].strip]
+            i += 1
+            while i < lines.size
+              if lines[i].starts_with?("  ") || lines[i].starts_with?("\t")
+                parts << lines[i].strip
+                i += 1
+              else
+                break
+              end
+            end
+            @state.footnote_defs[id] = parts.reject(&.empty?).join(" ")
+            next
+          end
+
+          if ref = line.match(/^\s{0,3}\[([^\^\]]+)\]:\s*<?([^\s>]+)>?(?:\s+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/)
+            key = ref[1].strip.downcase.gsub(/\s+/, " ")
+            url = ref[2].strip
+            title = ref[3]? || ref[4]? || ref[5]?
+            @state.references[key] = {url, title}
+            i += 1
+            next
+          end
+
+          kept << line
+          i += 1
+        end
+        kept
+      end
+
+      private def render_footnotes(io : IO) : Nil
+        io << "<section class=\"footnotes\" aria-label=\"Footnotes\">\n<ol>\n"
+        @state.used_footnotes.each do |(id, num)|
+          text = @state.footnote_defs[id]? || ""
+          io << "<li id=\"fn-" << num << "\"><p>" << render_inline(text)
+          io << " <a href=\"#fnref-" << num << "\" class=\"footnote-backref\" aria-label=\"Back to content\">↩</a></p></li>\n"
+        end
+        io << "</ol>\n</section>\n"
+      end
+
+      private def render_inline(text : String) : String
+        Inline.render(text, @state)
       end
 
       private def parse_heading(line : String) : Tuple(Int32, String)?
@@ -122,25 +240,18 @@ module Plombir
 
       private def render_heading(level : Int32, raw_text : String, io : IO) : Nil
         if level == 1
-          io << "<h1>" << Inline.render(raw_text) << "</h1>\n"
+          io << "<h1>" << render_inline(raw_text) << "</h1>\n"
           return
         end
 
         plain = Inline.plain_text(raw_text)
-        id = unique_id(Utils.slugify(plain))
+        id = @state.unique_id(Utils.slugify(plain))
         @headings << Heading.new(level, plain, id) if @collect_headings
-        io << "<h" << level << " id=\"" << Markdown.escape(id) << "\">" << Inline.render(raw_text) << "</h" << level << ">\n"
-      end
-
-      private def unique_id(base : String) : String
-        candidate = base
-        suffix = 2
-        while @used_ids.includes?(candidate)
-          candidate = "#{base}-#{suffix}"
-          suffix += 1
-        end
-        @used_ids << candidate
-        candidate
+        escaped_id = Markdown.escape(id)
+        escaped_label = Markdown.escape("Link to #{plain}")
+        io << "<h" << level << " id=\"" << escaped_id << "\">" << render_inline(raw_text)
+        io << "<a class=\"heading-anchor\" href=\"#" << escaped_id << "\" aria-label=\"" << escaped_label << "\"></a>"
+        io << "</h" << level << ">\n"
       end
 
       private def fence_open(line : String) : Tuple(Char, Int32, String)?
@@ -217,6 +328,81 @@ module Plombir
         end
       end
 
+      # Opens a `:::tabs` container (with optional `group="name"` for synced tabs).
+      private def tabs_open(line : String) : String?
+        match = line.match(/^\s{0,3}:::tabs(?:\s+group=(?:"([^"]+)"|'([^']+)'|(\S+)))?\s*$/)
+        return nil unless match
+        (match[1]? || match[2]? || match[3]? || "").strip
+      end
+
+      private def render_tabs(lines : Array(String), start : Int32, group : String, io : IO) : Int32
+        panels = [] of Tuple(String, Array(String))
+        current_label : String? = nil
+        current_lines = [] of String
+        in_fence : Tuple(Char, Int32)? = nil
+        i = start + 1
+
+        while i < lines.size
+          line = lines[i]
+          if fence = in_fence
+            current_lines << line if current_label
+            in_fence = nil if fence_close?(line, fence[0], fence[1])
+            i += 1
+            next
+          end
+
+          if opener = fence_open(line)
+            in_fence = {opener[0], opener[1]}
+            current_lines << line if current_label
+            i += 1
+            next
+          end
+
+          if tab = line.match(/^\s{0,3}:::tab\s+(.+?)\s*$/)
+            if lbl = current_label
+              panels << {lbl, current_lines}
+            end
+            current_label = tab[1].strip
+            current_lines = [] of String
+            i += 1
+            next
+          end
+
+          if line.matches?(/^\s{0,3}:::\s*$/)
+            i += 1
+            break
+          end
+
+          current_lines << line if current_label
+          i += 1
+        end
+
+        if lbl = current_label
+          panels << {lbl, current_lines}
+        end
+
+        return i if panels.empty?
+
+        group_attr = group.empty? ? "" : " data-tab-group=\"#{Markdown.escape(group)}\""
+        io << "<div class=\"tabs\" data-tabs" << group_attr << ">\n"
+        io << "<div class=\"tab-list\" role=\"tablist\">\n"
+        panels.each_with_index do |(label, _), idx|
+          selected = idx == 0 ? "true" : "false"
+          io << "<button type=\"button\" class=\"tab-btn\" role=\"tab\" aria-selected=\"" << selected << "\" data-tab-index=\"" << idx << "\">"
+          io << Markdown.escape(label) << "</button>\n"
+        end
+        io << "</div>\n"
+        panels.each_with_index do |(label, body_lines), idx|
+          hidden = idx == 0 ? "" : " hidden"
+          body_html = Renderer.new(body_lines.join("\n"), @state, collect_headings: false).render
+          io << "<div class=\"tab-panel\" role=\"tabpanel\" data-tab-panel=\"" << idx << "\" data-tab-label=\"" << Markdown.escape(label) << "\"" << hidden << ">\n"
+          io << body_html
+          io << "</div>\n"
+        end
+        io << "</div>\n"
+        i
+      end
+
       private def horizontal_rule?(line : String) : Bool
         line.matches?(/^\s{0,3}([-*_])(\s*\1){2,}\s*$/)
       end
@@ -238,13 +424,13 @@ module Plombir
           title = match[2]?.try(&.strip)
           title = kind.capitalize if title.nil? || title.empty?
           body_source = inner_lines[1..].join("\n")
-          inner_html = body_source.strip.empty? ? "" : Renderer.new(body_source, @used_ids, collect_headings: false).render
+          inner_html = body_source.strip.empty? ? "" : Renderer.new(body_source, @state, collect_headings: false).render
           io << "<aside class=\"callout callout-" << kind << "\">\n"
-          io << "<p class=\"callout-title\">" << Inline.render(title) << "</p>\n"
+          io << "<p class=\"callout-title\">" << render_inline(title) << "</p>\n"
           io << inner_html
           io << "</aside>\n"
         else
-          inner_html = Renderer.new(inner_lines.join("\n"), @used_ids, collect_headings: false).render
+          inner_html = Renderer.new(inner_lines.join("\n"), @state, collect_headings: false).render
           io << "<blockquote>\n" << inner_html << "</blockquote>\n"
         end
         i
@@ -255,7 +441,7 @@ module Plombir
         header = lines[index]
         delimiter = lines[index + 1]
         return false unless header.includes?('|') && delimiter.includes?('-')
-        return false if fence_open(header) || parse_heading(header) || horizontal_rule?(header) || quote_line?(header)
+        return false if fence_open(header) || tabs_open(header) || parse_heading(header) || horizontal_rule?(header) || quote_line?(header)
 
         header_cells = split_table_row(header)
         delim_cells = split_table_row(delimiter)
@@ -271,7 +457,7 @@ module Plombir
 
         io << "<table>\n<thead>\n<tr>\n"
         headers.each_with_index do |cell, idx|
-          io << "<th" << align_attr(alignments[idx]) << ">" << Inline.render(cell) << "</th>\n"
+          io << "<th" << align_attr(alignments[idx]) << ">" << render_inline(cell) << "</th>\n"
         end
         io << "</tr>\n</thead>\n"
 
@@ -280,7 +466,7 @@ module Plombir
         while i < lines.size
           line = lines[i]
           break if line.strip.empty? || !line.includes?('|')
-          break if fence_open(line) || parse_heading(line) || horizontal_rule?(line) || quote_line?(line)
+          break if fence_open(line) || tabs_open(line) || parse_heading(line) || horizontal_rule?(line) || quote_line?(line)
           cells = split_table_row(line)
           row = Array(String).new(cols) { |col| cells[col]? || "" }
           rows << row
@@ -292,7 +478,7 @@ module Plombir
           rows.each do |row|
             io << "<tr>\n"
             row.each_with_index do |cell, idx|
-              io << "<td" << align_attr(alignments[idx]) << ">" << Inline.render(cell) << "</td>\n"
+              io << "<td" << align_attr(alignments[idx]) << ">" << render_inline(cell) << "</td>\n"
             end
             io << "</tr>\n"
           end
@@ -353,13 +539,14 @@ module Plombir
         alignment ? " style=\"text-align:#{alignment}\"" : ""
       end
 
-      private def list_item(line : String) : Tuple(Int32, Bool, String)?
+      private def list_item(line : String) : Tuple(Int32, Bool, String, Int32)?
         return nil if horizontal_rule?(line)
-        match = line.match(/^([ \t]*)([-*+]|\d+[.)])\s+(.*)$/)
+        match = line.match(/^([ \t]*)([-*+]|\d+[.)])(\s+)(.*)$/)
         return nil unless match
         indent = indent_width(match[1])
         ordered = match[2].matches?(/^\d+[.)]$/)
-        {indent, ordered, match[3].rstrip}
+        content_col = indent + match[2].size + indent_width(match[3])
+        {indent, ordered, match[4].rstrip, content_col}
       end
 
       private def indent_width(ws : String) : Int32
@@ -368,9 +555,31 @@ module Plombir
         width
       end
 
+      private def leading_indent(line : String) : Int32
+        indent_width(line[/^([ \t]*)/])
+      end
+
+      private def dedent_line(line : String, strip_cols : Int32) : String
+        return "" if line.strip.empty?
+        cols = 0
+        idx = 0
+        while idx < line.size && cols < strip_cols
+          if line[idx] == ' '
+            cols += 1
+            idx += 1
+          elsif line[idx] == '\t'
+            cols += 2
+            idx += 1
+          else
+            break
+          end
+        end
+        line[idx..]
+      end
+
       private def render_list(lines : Array(String), start : Int32, io : IO) : Int32
         first = list_item(lines[start]).not_nil!
-        base_indent, ordered, _ = first
+        base_indent, ordered, _, _ = first
         tag = ordered ? "ol" : "ul"
         io << "<" << tag << ">\n"
 
@@ -387,48 +596,73 @@ module Plombir
           item = list_item(lines[i])
           break unless item && item[0] == base_indent && item[1] == ordered
 
-          text_parts = [item[2]]
+          first_text = item[2]
+          content_col = item[3]
           i += 1
-          nested_html = IO::Memory.new
+
+          text_parts = [first_text]
+          child_lines = [] of String
+          in_child_blocks = false
+          in_fence : Tuple(Char, Int32)? = nil
 
           while i < lines.size
-            if lines[i].strip.empty?
+            line = lines[i]
+
+            if fence = in_fence
+              child_lines << dedent_line(line, content_col)
+              in_fence = nil if fence_close?(dedent_line(line, content_col), fence[0], fence[1])
+              i += 1
+              next
+            end
+
+            if line.strip.empty?
               next_idx = skip_blanks(lines, i)
               break if next_idx >= lines.size
-              if nested = list_item(lines[next_idx])
-                if nested[0] > base_indent
-                  i = render_list(lines, next_idx, nested_html)
-                  next
-                end
+              if leading_indent(lines[next_idx]) > base_indent
+                in_child_blocks = true
+                child_lines << ""
+                i += 1
+                next
               end
               break
             end
 
-            if child = list_item(lines[i])
-              if child[0] > base_indent
-                i = render_list(lines, i, nested_html)
-                next
-              else
-                break
-              end
+            line_indent = leading_indent(line)
+            if line_indent <= base_indent
+              break
             end
 
-            line_indent = indent_width(lines[i][/^([ \t]*)/])
-            break if line_indent <= base_indent || fence_open(lines[i]) || parse_heading(lines[i]) || horizontal_rule?(lines[i]) || quote_line?(lines[i])
-            text_parts << lines[i].strip
-            i += 1
+            dedented = dedent_line(line, Math.min(line_indent, content_col))
+            if opener = fence_open(dedented)
+              in_child_blocks = true
+              in_fence = {opener[0], opener[1]}
+              child_lines << dedented
+              i += 1
+              next
+            end
+
+            if in_child_blocks || list_item(line) || quote_line?(dedented) || tabs_open(dedented) || table_at?([dedented, lines[i + 1]?.try { |nxt| dedent_line(nxt, Math.min(leading_indent(nxt), content_col)) } || ""], 0)
+              in_child_blocks = true
+              child_lines << dedent_line(line, Math.min(line_indent, content_col))
+              i += 1
+            else
+              text_parts << line.strip
+              i += 1
+            end
           end
 
           item_text = text_parts.join(" ")
-          nested = nested_html.to_s
+          child_source = child_lines.join("\n").strip
+          child_html = child_source.empty? ? "" : Renderer.new(child_source, @state, collect_headings: false).render
+
           if !ordered && (task = item_text.match(/^\[([ xX])\]\s+(.*)$/))
             checked = task[1].downcase == "x" ? " checked" : ""
-            io << "<li class=\"task-list-item\"><input type=\"checkbox\"" << checked << " disabled> " << Inline.render(task[2])
+            io << "<li class=\"task-list-item\"><input type=\"checkbox\"" << checked << " disabled> " << render_inline(task[2])
           else
-            io << "<li>" << Inline.render(item_text)
+            io << "<li>" << render_inline(item_text)
           end
-          unless nested.empty?
-            io << "\n" << nested
+          unless child_html.empty?
+            io << "\n" << child_html
           end
           io << "</li>\n"
         end
@@ -451,32 +685,36 @@ module Plombir
         while i < lines.size
           line = lines[i]
           break if line.strip.empty?
-          if i > start && (fence_open(line) || parse_heading(line) || horizontal_rule?(line) || quote_line?(line) || list_item(line) || table_at?(lines, i))
+          if i > start && (fence_open(line) || tabs_open(line) || parse_heading(line) || horizontal_rule?(line) || quote_line?(line) || list_item(line) || table_at?(lines, i))
             break
           end
           parts << line.strip
           i += 1
         end
-        io << "<p>" << Inline.render(parts.join(" ")) << "</p>\n"
+        io << "<p>" << render_inline(parts.join(" ")) << "</p>\n"
         i
       end
     end
 
-    # Inline spans: code, images, links, bold, strikethrough, italic.
-    # Code spans and generated tags are placeholder-protected so URLs and
-    # code are never altered by emphasis rules.
+    # Inline spans: code, autolinks, images, links (inline + reference),
+    # footnotes, bold, strikethrough, italic. Code spans and generated tags
+    # are placeholder-protected so URLs and code stay untouched.
     private module Inline
       CODE_MARK = "\u0000C"
       TAG_MARK  = "\u0000T"
       END_MARK  = "\u0000"
 
-      def self.render(text : String) : String
+      def self.render(text : String, state : DocumentState = DocumentState.new) : String
         codes = [] of String
         tags = [] of String
         safe = extract_code(text, codes)
+        safe = extract_autolinks(safe, tags)
         safe = Markdown.escape(safe)
         safe = extract_images(safe, tags)
+        safe = extract_ref_images(safe, tags, state)
         safe = extract_links(safe, tags)
+        safe = extract_footnotes(safe, tags, state)
+        safe = extract_ref_links(safe, tags, state)
         safe = format_emphasis(safe)
         safe = restore_tags(safe, tags)
         restore_code(safe, codes)
@@ -486,6 +724,8 @@ module Plombir
       def self.plain_text(text : String) : String
         stripped = text.gsub(/!\[([^\]]*)\]\([^)]+\)/, "\\1")
         stripped = stripped.gsub(/\[([^\]]+)\]\([^)]+\)/, "\\1")
+        stripped = stripped.gsub(/\[([^\]]+)\]\[[^\]]*\]/, "\\1")
+        stripped = stripped.gsub(/\[\^[A-Za-z0-9_-]+\]/, "")
         stripped = stripped.gsub(/`+([^`]+)`+/, "\\1")
         stripped = stripped.gsub(/\*\*([^*]+)\*\*/, "\\1")
         stripped = stripped.gsub(/__([^_]+)__/, "\\1")
@@ -526,6 +766,19 @@ module Plombir
         out.to_s
       end
 
+      private def self.extract_autolinks(text : String, tags : Array(String)) : String
+        result = text.gsub(/<(https?:\/\/[^\s<>]+)>/) do |_, match|
+          url = Markdown.escape(match[1])
+          tags << "<a href=\"#{url}\">#{url}</a>"
+          "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+        end
+        result.gsub(/<([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})>/) do |_, match|
+          email = Markdown.escape(match[1])
+          tags << "<a href=\"mailto:#{email}\">#{email}</a>"
+          "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+        end
+      end
+
       private def self.find_closing_ticks(text : String, start : Int32, ticks : Int32) : Int32?
         i = start
         while i < text.size
@@ -553,6 +806,26 @@ module Plombir
         end
       end
 
+      private def self.extract_ref_images(text : String, tags : Array(String), state : DocumentState) : String
+        return text if state.references.empty?
+        text.gsub(/!\[([^\]]*)\]\[([^\]]*)\]/) do |full, match|
+          alt = match[1]
+          ref_key = (match[2].empty? ? alt : match[2]).strip.downcase.gsub(/\s+/, " ")
+          if target = state.references[ref_key]?
+            src = Markdown.escape(target[0])
+            tag = "<img src=\"#{src}\" alt=\"#{alt}\""
+            if title = target[1]
+              tag += " title=\"#{Markdown.escape(title)}\""
+            end
+            tag += ">"
+            tags << tag
+            "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+          else
+            full
+          end
+        end
+      end
+
       private def self.extract_links(text : String, tags : Array(String)) : String
         text.gsub(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/) do |_, match|
           label, href, title = format_emphasis(match[1]), match[2], match[3]?
@@ -561,6 +834,56 @@ module Plombir
           tag += ">#{label}</a>"
           tags << tag
           "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+        end
+      end
+
+      private def self.extract_footnotes(text : String, tags : Array(String), state : DocumentState) : String
+        return text if state.footnote_defs.empty?
+        text.gsub(/\[\^([A-Za-z0-9_-]+)\]/) do |full, match|
+          if num = state.use_footnote(match[1])
+            tags << "<sup class=\"footnote-ref\"><a href=\"#fn-#{num}\" id=\"fnref-#{num}\">#{num}</a></sup>"
+            "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+          else
+            full
+          end
+        end
+      end
+
+      private def self.extract_ref_links(text : String, tags : Array(String), state : DocumentState) : String
+        return text if state.references.empty?
+        step1 = text.gsub(/\[([^\]]+)\]\[([^\]]*)\]/) do |full, match|
+          raw_label = match[1]
+          ref_key = (match[2].empty? ? raw_label : match[2]).strip.downcase.gsub(/\s+/, " ")
+          if target = state.references[ref_key]?
+            href = Markdown.escape(target[0])
+            label = format_emphasis(raw_label)
+            tag = "<a href=\"#{href}\""
+            if title = target[1]
+              tag += " title=\"#{Markdown.escape(title)}\""
+            end
+            tag += ">#{label}</a>"
+            tags << tag
+            "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+          else
+            full
+          end
+        end
+        step1.gsub(/\[([^\]]+)\]/) do |full, match|
+          raw_label = match[1]
+          ref_key = raw_label.strip.downcase.gsub(/\s+/, " ")
+          if target = state.references[ref_key]?
+            href = Markdown.escape(target[0])
+            label = format_emphasis(raw_label)
+            tag = "<a href=\"#{href}\""
+            if title = target[1]
+              tag += " title=\"#{Markdown.escape(title)}\""
+            end
+            tag += ">#{label}</a>"
+            tags << tag
+            "#{TAG_MARK}#{tags.size - 1}#{END_MARK}"
+          else
+            full
+          end
         end
       end
 

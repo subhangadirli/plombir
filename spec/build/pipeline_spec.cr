@@ -379,8 +379,8 @@ describe Plombir::Build::Pipeline do
       html = File.read(File.join(root, "dist", "guide", "index.html"))
       html.should contain(%(<a href="#install" data-level="2">Install</a>))
       html.should contain(%(<a href="#podman" data-level="3">Podman</a>))
-      html.should contain(%(<h2 id="install">Install</h2>))
-      html.should contain(%(<h3 id="podman">Podman</h3>))
+      html.should contain(%(<h2 id="install">Install<a class="heading-anchor" href="#install" aria-label="Link to Install"></a></h2>))
+      html.should contain(%(<h3 id="podman">Podman<a class="heading-anchor" href="#podman" aria-label="Link to Podman"></a></h3>))
     end
   end
 

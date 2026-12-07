@@ -41,6 +41,9 @@ describe Plombir::Markdown::Highlighter do
       "env"        => "export DATABASE_URL=\"postgres://localhost/app\"\nDEBUG=false",
       "dockerfile" => "# base\nFROM alpine:3.20\nRUN apk add --no-cache curl\nEXPOSE 8080",
       "nginx"      => "server {\n  listen 443;\n  proxy_pass http://127.0.0.1:3000;\n  add_header X-Host $host;\n}",
+      "caddy"      => "docs.omicron.blog {\n  encode gzip\n  reverse_proxy 127.0.0.1:8080\n  # proxy\n}",
+      "systemd"    => "[Unit]\nDescription=Omicron\n[Service]\nExecStart=/usr/local/bin/omicron",
+      "http"       => "POST /api/v1/posts HTTP/1.1\nAuthorization: Bearer tok\n\n{\"title\": \"Hi\"}",
     }
 
     samples.each do |lang, code|
