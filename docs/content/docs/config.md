@@ -1,3 +1,12 @@
+---
+title: Configuration
+description: Complete reference for every plombir.yml key, default, and precedence rule.
+section: Reference
+order: 14
+layout: doc
+edit_path: docs/config.md
+---
+
 # Configuration
 
 `plombir.yml` is **optional** — a site without it builds with

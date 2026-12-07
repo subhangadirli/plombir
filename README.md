@@ -33,7 +33,7 @@ Licensed under the **Mozilla Public License 2.0 (MPL-2.0)**. See `LICENSE`.
 
 ## Quick start
 
-Install (Linux x86_64/ARM64) or [build from source](docs/installation.md):
+Install (Linux x86_64/ARM64) or [build from source](docs/content/docs/installation.md):
 
 ```bash
 sh install.sh
@@ -50,7 +50,7 @@ plombir build     # static HTML -> dist/
 plombir check     # links, assets, feeds: must exit 0
 ```
 
-Ship `dist/` to any static host ([deployment guide](docs/deployment.md)):
+Ship `dist/` to any static host ([deployment guide](docs/content/docs/deployment.md)):
 
 ```bash
 rsync -av --delete dist/ my-server:/var/www/site/
@@ -94,22 +94,25 @@ on Crystal `1.21` and `latest`.
 
 ## Documentation
 
-- `docs/getting-started.md`: first site in under five minutes.
-- `docs/installation.md`: build from source, dev setup.
-- `docs/project-structure.md`: generated tree and conventions.
-- `docs/cli.md`: every command, flag, and exit code.
-- `docs/content.md`: collections, frontmatter, permalinks, schemas, `check`.
-- `docs/markdown.md`: supported Markdown subset.
-- `docs/layouts.md`: layouts, inheritance, includes, components.
-- `docs/themes.md`: reusable themes, `remote_theme`, `theme_config`, external templates.
-- `docs/config.md`: every `plombir.yml` key and default.
-- `docs/deployment.md`: ship `dist/` to any static host.
-- `docs/troubleshooting.md`: every common error and its fix.
-- `docs/templates.md`: template language, filters, components, error gallery.
-- `docs/assets.md`: `assets/` vs `public/`, fingerprinting.
-- `docs/seo.md`: meta tags, sitemap, feeds.
-- `docs/search.md`: build-time index, `/search/` page, validation.
-- `docs/benchmarks.md`: measured timings and budgets.
+The `docs/` directory is a Plombir documentation site powered by
+[Bits Docs](https://github.com/subhangadirli/bits-docs) (`cd docs && plombir dev`):
+
+- `docs/content/docs/getting-started.md`: first site in under five minutes.
+- `docs/content/docs/installation.md`: build from source, dev setup.
+- `docs/content/docs/project-structure.md`: generated tree and conventions.
+- `docs/content/docs/cli.md`: every command, flag, and exit code.
+- `docs/content/docs/content.md`: collections, frontmatter, permalinks, schemas, `check`.
+- `docs/content/docs/markdown.md`: supported Markdown subset.
+- `docs/content/docs/layouts.md`: layouts, inheritance, includes, components.
+- `docs/content/docs/themes.md`: reusable themes, `remote_theme`, `theme_config`, external templates.
+- `docs/content/docs/config.md`: every `plombir.yml` key and default.
+- `docs/content/docs/deployment.md`: ship `dist/` to Vercel, Cloudflare Pages, or any static host.
+- `docs/content/docs/troubleshooting.md`: every common error and its fix.
+- `docs/content/docs/templates.md`: template language, filters, components, error gallery.
+- `docs/content/docs/assets.md`: `assets/` vs `public/`, fingerprinting.
+- `docs/content/docs/seo.md`: meta tags, sitemap, feeds.
+- `docs/content/docs/search.md`: build-time index, `/search/` page, validation.
+- `docs/content/docs/benchmarks.md`: measured timings and budgets.
 - `roadmap.md`: what gets built, in what order, and what "done" means.
 - `agents.md`: how to work in this repo (commands, style, tests, PR rules).
 - `docs/adr/`: architecture decision records.

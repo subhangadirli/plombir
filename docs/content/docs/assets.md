@@ -1,3 +1,12 @@
+---
+title: Assets
+description: Fingerprinted assets/, verbatim public/ passthrough, CSS url() rewriting, and HTML minification.
+section: Production
+order: 9
+layout: doc
+edit_path: docs/assets.md
+---
+
 # Plombir assets (Phase 5)
 
 Fingerprinted static files with zero configuration. Everything below

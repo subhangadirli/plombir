@@ -1,3 +1,12 @@
+---
+title: Troubleshooting
+description: Common Plombir build, frontmatter, routing, asset, and template errors with fixes.
+section: Reference
+order: 16
+layout: doc
+edit_path: docs/troubleshooting.md
+---
+
 # Troubleshooting
 
 Every error prints what happened, where (`file:line`), the

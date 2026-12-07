@@ -6,6 +6,8 @@
 # Generated site output and local build cache.
 /dist/
 /.plombir/
+/docs/dist/
+/docs/.plombir/
 
 # Local OpenCode / agent config.
 .opencode/

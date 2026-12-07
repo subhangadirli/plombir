@@ -1,3 +1,12 @@
+---
+title: CLI reference
+description: Every Plombir command, flag, exit code, and usage example.
+section: Reference
+order: 13
+layout: doc
+edit_path: docs/cli.md
+---
+
 # CLI reference
 
 Global flags (accepted before the command): `--help` / `-h`,

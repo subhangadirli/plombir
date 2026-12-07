@@ -1,3 +1,12 @@
+---
+title: Getting started
+description: Build and deploy your first Plombir site in under five minutes.
+section: Getting started
+order: 1
+layout: doc
+edit_path: docs/getting-started.md
+---
+
 # Getting started
 
 Build your first Plombir site in under five minutes. You need a

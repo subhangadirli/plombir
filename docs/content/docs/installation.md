@@ -1,3 +1,12 @@
+---
+title: Installation
+description: Install a prebuilt static Plombir binary or build from source with Crystal.
+section: Getting started
+order: 2
+layout: doc
+edit_path: docs/installation.md
+---
+
 # Installation
 
 ## From a release binary (Linux x86_64/ARM64, macOS ARM64)

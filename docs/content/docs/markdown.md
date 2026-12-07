@@ -1,3 +1,12 @@
+---
+title: Markdown
+description: CommonMark/GFM subset, callouts, synced tabs, footnotes, and build-time syntax highlighting.
+section: Authoring
+order: 5
+layout: doc
+edit_path: docs/markdown.md
+---
+
 # Markdown
 
 Plombir renders a documentation-ready CommonMark/GFM subset with a

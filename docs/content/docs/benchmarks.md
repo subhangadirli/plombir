@@ -1,3 +1,12 @@
+---
+title: Benchmarks
+description: Measured cold build, incremental rebuild, dev startup, and template render timings.
+section: Reference
+order: 15
+layout: doc
+edit_path: docs/benchmarks.md
+---
+
 # Plombir benchmarks
 
 Phase 2 exit gate (`roadmap.md §5.4`): `dev` cold-start and
