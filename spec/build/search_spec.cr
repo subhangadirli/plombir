@@ -34,8 +34,26 @@ describe "Search index build" do
       bee.excerpt.should eq("Snippet bee.")
       bee.date.should eq("2026-09-12")
       bee.tags.should eq(["crystal"])
+      bee.body.should contain("Rest of bee.")
       aye = rows.find! { |row| row.url == "/posts/a/" }
       aye.excerpt.should contain("First body words")
+    end
+  end
+
+  it "indexes h2-h4 headings and full-text code/table body content" do
+    with_tempdir do |dir|
+      root = write_search_site(dir, {
+        "content/docs/cli.md"  => "---\ntitle: CLI\n---\n\n# CLI\n\n## Flags\n\n### Listen Port\n\n```bash\nplombir dev --port 4000\n```\n\n| Flag | Meaning |\n| --- | --- |\n| `--strict` | Fail on warnings |\n",
+        "layouts/default.html" => search_layout,
+      })
+
+      Plombir::Build::Pipeline.run(Plombir::Build::Context.new(root))
+
+      rows = Array(Plombir::Search::Index::Row).from_json(File.read(File.join(root, "dist", "search.json")))
+      cli = rows.find! { |row| row.url == "/docs/cli/" }
+      cli.headings.should eq(["Flags", "Listen Port"])
+      cli.body.should contain("plombir dev --port 4000")
+      cli.body.should contain("--strict Fail on warnings")
     end
   end
 

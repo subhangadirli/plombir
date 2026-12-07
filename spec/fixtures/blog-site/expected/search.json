@@ -4,14 +4,18 @@
     "title": "Test Blog",
     "excerpt": "Ten published posts, two of them drafts. The list below comes from `collections.posts` — newest first, no custom code.",
     "date": "2026-09-13",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "Welcome Ten published posts, two of them drafts. The list below comes from collections.posts — newest first, no custom code."
   },
   {
     "url": "/about/",
     "title": "About",
     "excerpt": "A fixture exercising collections, permalinks, excerpts, and schemas.",
     "date": "2026-09-13",
-    "tags": []
+    "tags": [],
+    "headings": [],
+    "body": "About A fixture exercising collections, permalinks, excerpts, and schemas."
   },
   {
     "url": "/blog/2026/post-01/",
@@ -21,7 +25,9 @@
     "tags": [
       "crystal",
       "ssg"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 01 Body text for post one."
   },
   {
     "url": "/blog/2026/post-02/",
@@ -30,7 +36,9 @@
     "date": "2026-01-02",
     "tags": [
       "crystal"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 02 Teaser two. <!--more--> The rest of post two that never appears in listings."
   },
   {
     "url": "/blog/2026/post-03/",
@@ -39,7 +47,9 @@
     "date": "2026-01-03",
     "tags": [
       "crystal"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 03 Body text for post 03 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-04/",
@@ -48,7 +58,9 @@
     "date": "2026-01-04",
     "tags": [
       "meta"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 04 Body text for post 04 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-05/",
@@ -57,7 +69,9 @@
     "date": "2026-01-05",
     "tags": [
       "crystal"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 05 Body text for post 05 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-06/",
@@ -67,7 +81,9 @@
     "tags": [
       "crystal",
       "ssg"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 06 Body text for post 06 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-08/",
@@ -77,7 +93,9 @@
     "tags": [
       "crystal",
       "ssg"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 08 Body text for post 08 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-09/",
@@ -86,7 +104,9 @@
     "date": "2026-01-09",
     "tags": [
       "crystal"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 09 Body text for post 09 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-10/",
@@ -96,7 +116,9 @@
     "tags": [
       "crystal",
       "ssg"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 10 Body text for post 10 with enough words to exercise the fallback excerpt path of the content model."
   },
   {
     "url": "/blog/2026/post-11/",
@@ -105,6 +127,8 @@
     "date": "2026-01-11",
     "tags": [
       "crystal"
-    ]
+    ],
+    "headings": [],
+    "body": "Post 11 Body text for post 11 with enough words to exercise the fallback excerpt path of the content model."
   }
 ]
