@@ -38,6 +38,45 @@ describe "E2E site lifecycle" do
     end
   end
 
+  it "scaffolds, builds strictly, checks cleanly, and serves a --template docs site" do
+    with_tempdir do |dir|
+      root = Plombir::Scaffold::Site.new("omicron-docs", dir, "docs").create
+      # Set site.url to verify zero warnings under --strict check too.
+      cfg_path = File.join(root, "plombir.yml")
+      File.write(cfg_path, File.read(cfg_path).sub("# url: https://docs.example.com", "url: https://docs.omicron.blog"))
+
+      build_io, build_err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::Build.call(["--strict", "--minify"], root, build_io, build_err).should eq(0)
+      build_err.to_s.should be_empty
+
+      check_io, check_err = IO::Memory.new, IO::Memory.new
+      Plombir::CLI::Check.call(["--strict"], root, check_io, check_err).should eq(0)
+      check_io.to_s.should contain("No problems found.")
+
+      dist = File.join(root, "dist")
+      qs = File.read(File.join(dist, "docs", "quick-start", "index.html"))
+      qs.should contain(%(href="/docs/quick-start/" aria-current="page"))
+      qs.should contain(%(href="#start-with-compose"))
+      qs.should contain(%(<h2 id="start-with-compose">))
+      qs.should contain(%(class="callout callout-tip"))
+      qs.should contain(%(class="hl-p"))
+      qs.should contain(%(rel="next" href="/docs/installation/"))
+
+      install = File.read(File.join(dist, "docs", "installation", "index.html"))
+      install.should contain("<table>")
+      install.should contain(%(rel="prev" href="/docs/quick-start/"))
+      install.should contain(%(rel="next" href="/docs/configuration/"))
+
+      redirect = File.read(File.join(dist, "quick-start", "index.html"))
+      redirect.should contain(%(content="0; url=/docs/quick-start/"))
+      File.exists?(File.join(dist, "start", "index.html")).should be_true
+
+      search = File.read(File.join(dist, "search.json"))
+      search.should contain("podman compose up -d")
+      search.should contain("Start with Compose")
+    end
+  end
+
   it "builds 200 pages within the 1s budget" do
     with_tempdir do |dir|
       layouts = File.join(dir, "layouts")

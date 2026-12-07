@@ -29,10 +29,14 @@ module Plombir
         ".gitignore"                   => :gitignore,
       }
 
+      # Supported scaffold templates (`default` / `minimal` and `docs`).
+      TEMPLATES = {"default", "minimal", "docs"}
+
       getter root : String
       getter name : String
+      getter template : String
 
-      def initialize(@name : String, parent : String = Dir.current)
+      def initialize(@name : String, parent : String = Dir.current, @template : String = "default")
         @root = if Path[@name].absolute?
                   File.expand_path(@name)
                 else
@@ -42,14 +46,21 @@ module Plombir
 
       # Creates the site directory tree and writes every template file.
       #
-      # Raises `Site::Error` when the target already exists or the name
-      # is blank, so the CLI can render a friendly message.
+      # Raises `Site::Error` when the target already exists, the name
+      # is blank, or the template name is unknown.
       def create : String
         validate_name!
+        validate_template!
         guard_destination!
 
-        FILES.each do |relative, template|
-          write_template(relative, template)
+        if @template == "docs"
+          DocsTemplates::FILES.each do |relative, key|
+            write_docs_template(relative, key)
+          end
+        else
+          FILES.each do |relative, key|
+            write_template(relative, key)
+          end
         end
 
         @root
@@ -65,6 +76,12 @@ module Plombir
         end
       end
 
+      private def validate_template! : Nil
+        unless TEMPLATES.includes?(@template)
+          raise Error.new("Unknown template #{@template.inspect}.\n\nAvailable templates:\n  default\n  docs")
+        end
+      end
+
       private def guard_destination! : Nil
         if File.exists?(@root) || Dir.exists?(@root)
           raise Error.new("Directory #{@root.inspect} already exists.\n\nPick a different name or remove the existing directory.")
@@ -75,6 +92,12 @@ module Plombir
         path = File.join(@root, relative)
         Dir.mkdir_p(File.dirname(path))
         File.write(path, Templates.render(template, File.basename(@root)))
+      end
+
+      private def write_docs_template(relative : String, template : Symbol) : Nil
+        path = File.join(@root, relative)
+        Dir.mkdir_p(File.dirname(path))
+        File.write(path, DocsTemplates.render(template, File.basename(@root)))
       end
     end
   end

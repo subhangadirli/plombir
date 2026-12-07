@@ -1,17 +1,20 @@
 module Plombir
   module CLI
-    # Implements `plombir new <name>`.
+    # Implements `plombir new <name> [--template default|docs]`.
     module New
       def self.text : String
         String.build do |io|
           io << "Usage:\n"
-          io << "  plombir new <name>\n"
+          io << "  plombir new <name> [--template default|docs]\n"
           io << "\n"
           io << "Create a minimal site that builds with zero configuration.\n"
+          io << "Use `--template docs` for a technical documentation starter\n"
+          io << "(sidebar, TOC, prev/next, full-text search, dark/light theme).\n"
           io << "The name may be a plain directory name or a (relative or absolute) path.\n"
           io << "\n"
           io << "Example:\n"
           io << "  plombir new my-site\n"
+          io << "  plombir new my-docs --template docs\n"
           io << "  plombir new /tmp/my-site\n"
         end
       end
@@ -26,7 +29,39 @@ module Plombir
           return 0
         end
 
-        name = args.first?
+        name : String? = nil
+        template = "default"
+        i = 0
+        while i < args.size
+          arg = args[i]
+          if arg == "--template" || arg == "-t"
+            value = args[i + 1]?
+            if value.nil? || value.starts_with?("-")
+              error.puts "✖ Missing value for #{arg}"
+              error.puts ""
+              error.puts text
+              return 2
+            end
+            template = value
+            i += 2
+          elsif arg.starts_with?("--template=")
+            template = arg.lchop("--template=")
+            i += 1
+          elsif arg.starts_with?("-")
+            error.puts "✖ Unknown option: #{arg}"
+            error.puts ""
+            error.puts text
+            return 2
+          elsif name.nil?
+            name = arg
+            i += 1
+          else
+            error.puts "✖ Unexpected argument: #{arg}"
+            error.puts ""
+            error.puts text
+            return 2
+          end
+        end
 
         if name.nil? || name.strip.empty?
           error.puts "✖ Missing site name"
@@ -35,7 +70,16 @@ module Plombir
           return 2
         end
 
-        site = Scaffold::Site.new(name, directory)
+        unless Scaffold::Site::TEMPLATES.includes?(template)
+          error.puts "✖ Unknown template: #{template.inspect}"
+          error.puts ""
+          error.puts "Available templates:"
+          error.puts "  default"
+          error.puts "  docs"
+          return 2
+        end
+
+        site = Scaffold::Site.new(name, directory, template)
         root = site.create
         io.puts "✓ Created #{root}"
         io.puts ""

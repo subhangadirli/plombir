@@ -92,4 +92,40 @@ describe Plombir::Scaffold::Site do
       post.should_not contain("<!DOCTYPE html>")
     end
   end
+
+  it "creates a complete docs site with template: docs" do
+    with_tempdir do |dir|
+      root = Plombir::Scaffold::Site.new("my-docs", dir, "docs").create
+
+      expected = %w[
+        plombir.yml
+        _data/sidebar.yml
+        content/index.md
+        content/docs/quick-start.md
+        content/docs/installation.md
+        content/docs/configuration.md
+        content/docs/architecture.md
+        content/search.md
+        layouts/default.html
+        layouts/home.html
+        layouts/doc.html
+        layouts/search.html
+        assets/docs.css
+        assets/docs.js
+      ]
+      expected.each do |relative|
+        File.exists?(File.join(root, relative)).should be_true
+      end
+      File.read(File.join(root, "plombir.yml")).should contain("title: my-docs")
+      File.read(File.join(root, "plombir.yml")).should contain("sort: order")
+    end
+  end
+
+  it "rejects unknown template names" do
+    with_tempdir do |dir|
+      expect_raises(Plombir::Scaffold::Site::Error, /Unknown template/) do
+        Plombir::Scaffold::Site.new("my-site", dir, "bogus").create
+      end
+    end
+  end
 end
