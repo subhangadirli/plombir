@@ -30,7 +30,7 @@ theme_config:
   hero:
     eyebrow: Documentation
     headline: Write. Build. Ship.
-    tagline: Plain Markdown in, pure static HTML out. Typed collections, layered themes, and sub-millisecond rebuilds in a single native Crystal binary — zero Node.js.
+    tagline: Plombir combines pure simplicity with a modern content model, compiled to a single native Crystal binary. Zero Node.js, sub-millisecond incremental rebuilds.
     primary_label: Get started
     primary_url: /docs/getting-started/
     secondary_label: Installation
