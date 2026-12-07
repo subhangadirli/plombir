@@ -9,8 +9,8 @@ edit_path: docs/themes.md
 
 # Themes and external templates
 
-Plombir supports reusable, Jekyll/VitePress-style themes with zero
-compiler or Node.js toolchain. A theme is a plain directory (or Git
+Plombir supports reusable, layered themes with zero compiler or Node.js
+toolchain. A theme is a plain directory (or Git
 repository) using the same conventions as a Plombir site — your site
 inherits its layouts, components, assets, and default configuration,
 and overrides only the files and settings you choose.
@@ -50,8 +50,8 @@ plombir theme remove vitepress  # delete themes/vitepress/
 
 ## Remote themes (`remote_theme:`)
 
-Like Jekyll's `remote_theme:`, you can reference a GitHub repo or Git
-URL directly in `plombir.yml` without checking it into `themes/`:
+With `remote_theme:`, you can reference a GitHub repo or Git URL directly
+in `plombir.yml` without checking it into `themes/`:
 
 ```yaml
 remote_theme: owner/vitepress-theme@v1.0.0
