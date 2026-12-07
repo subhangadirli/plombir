@@ -18,6 +18,7 @@ cd docs
 Set the **Root Directory** to `docs`:
 
 - **Vercel:** Import the repository with Root Directory `docs` (`vercel.json` configures `sh build.sh`, output `dist`, clean URLs, and immutable `/assets/*` caching automatically).
+- **Cloudflare Workers (Static Assets):** Path `/docs/`, build command `sh build.sh`, deploy command `npx wrangler deploy`, preview command `npx wrangler preview` (`wrangler.jsonc` serves `dist/` with custom `404.html` handling automatically).
 - **Cloudflare Pages:** Root directory `docs`, build command `sh build.sh`, build output directory `dist`.
 - **Netlify:** Base directory `docs`, build command `sh build.sh`, publish directory `dist`.
 
