@@ -19,6 +19,7 @@ module Plombir
         "content/docs/configuration.md" => :configuration,
         "content/docs/architecture.md"  => :architecture,
         "content/search.md"             => :search,
+        "content/404.md"                => :not_found,
         "layouts/default.html"          => :layout_default,
         "layouts/home.html"             => :layout_home,
         "layouts/doc.html"              => :layout_doc,
@@ -44,6 +45,7 @@ module Plombir
         when :configuration  then configuration
         when :architecture   then architecture
         when :search         then search_page
+        when :not_found      then not_found_page
         when :layout_default then layout_default
         when :layout_home    then layout_home
         when :layout_doc     then layout_doc
@@ -146,27 +148,35 @@ module Plombir
 
         ## Start with Compose
 
-        Create a `compose.yml` file:
+        1. Create a `compose.yml` file:
 
-        ```yaml title="compose.yml"
-        services:
-          app:
-            image: ghcr.io/example/__SITE_NAME__:latest
-            restart: unless-stopped
+           ```yaml title="compose.yml"
+           services:
+             app:
+               image: ghcr.io/example/__SITE_NAME__:latest
+               restart: unless-stopped
 
-            ports:
-              - "8080:8080"
-            environment:
-              APP_HOST: "0.0.0.0"
-              APP_PORT: 8080
-        ```
+               ports:
+                 - "8080:8080"
+               environment:
+                 APP_HOST: "0.0.0.0"
+                 APP_PORT: 8080
+           ```
 
-        Bring the stack up and inspect logs:
+        2. Start the container stack using your preferred runtime[^1]:
 
-        ```bash
-        podman compose up -d
-        podman compose logs -f --tail 50
-        ```
+           :::tabs group="container"
+           :::tab Podman
+           ```bash
+           podman compose up -d
+           podman compose logs -f --tail 50
+           ```
+           :::tab Docker
+           ```bash
+           docker compose up -d
+           docker compose logs -f --tail 50
+           ```
+           :::
 
         > [!TIP]
         > Use `plombir check --strict` in CI to catch broken links, missing assets, and invalid frontmatter before publishing.
@@ -176,6 +186,8 @@ module Plombir
         ```bash
         curl -fsS http://127.0.0.1:8080/health
         ```
+
+        [^1]: Rootless Podman is recommended on Linux servers; switching the tab above syncs across all guides.
         MARKDOWN
       end
 
@@ -205,6 +217,15 @@ module Plombir
 
         ## Reverse proxy example
 
+        :::tabs group="proxy"
+        :::tab Caddy
+        ```caddy title="Caddyfile"
+        docs.example.com {
+          encode gzip
+          reverse_proxy 127.0.0.1:8080
+        }
+        ```
+        :::tab Nginx
         ```nginx title="/etc/nginx/sites-available/site.conf"
         server {
           listen 443;
@@ -217,6 +238,7 @@ module Plombir
           }
         }
         ```
+        :::
 
         > [!WARNING]
         > Always terminate TLS before exposing administrative endpoints to the public internet.
@@ -315,6 +337,24 @@ module Plombir
         MARKDOWN
       end
 
+      private def self.not_found_page : String
+        <<-'MARKDOWN'
+        ---
+        title: Page not found
+        description: The requested documentation page could not be found.
+        layout: home
+        ---
+
+        # Page not found
+
+        The page you requested does not exist or may have moved.
+
+        - Return to the [home page](/)
+        - Jump to the [Quick Start](/docs/quick-start/) guide
+        - [Search the documentation](/search/)
+        MARKDOWN
+      end
+
       private def self.layout_default : String
         <<-'HTML'
         <!DOCTYPE html>
@@ -332,6 +372,12 @@ module Plombir
               })();
             </script>
             <link rel="stylesheet" href="/assets/docs.css">
+            <noscript>
+              <style>
+                .tab-panel[hidden] { display: block !important; margin-top: 0.75rem; }
+                .tab-panel::before { content: attr(data-tab-label); display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.35rem; color: var(--fg-muted); }
+              </style>
+            </noscript>
           </head>
           <body>
             <header class="topbar">
@@ -622,7 +668,7 @@ module Plombir
           text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted);
         }
         .toc a { display: block; padding: 0.2rem 0; font-size: 0.85rem; color: var(--fg-muted); }
-        .toc a:hover { color: var(--accent); }
+        .toc a:hover, .toc a.is-active { color: var(--accent); font-weight: 600; }
         .toc-l3 { padding-left: 0.75rem; }
         .toc-l4 { padding-left: 1.5rem; }
 
@@ -630,6 +676,14 @@ module Plombir
         .prose h1 { margin-top: 0; font-size: 2rem; letter-spacing: -0.025em; line-height: 1.2; }
         .prose h2 { margin-top: 2.25rem; font-size: 1.4rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
         .prose h3 { margin-top: 1.6rem; font-size: 1.12rem; }
+        .prose img { max-width: 100%; height: auto; border-radius: 8px; }
+        .heading-anchor {
+          margin-left: 0.45rem; color: var(--fg-muted); opacity: 0;
+          font-weight: 400; text-decoration: none; transition: opacity 0.12s ease;
+        }
+        .heading-anchor::before { content: "#"; }
+        .prose :is(h2, h3, h4, h5, h6):hover .heading-anchor,
+        .heading-anchor:focus { opacity: 1; text-decoration: none; color: var(--accent); }
         .prose code {
           font-family: var(--font-mono); font-size: 0.88em;
           background: var(--bg-code); padding: 0.12rem 0.35rem; border-radius: 4px;
@@ -680,6 +734,29 @@ module Plombir
         .callout-title { margin: 0 0 0.35rem; font-weight: 700; font-size: 0.9rem; }
         .callout p:last-child { margin-bottom: 0; }
         .callout-warning, .callout-caution { border-left-color: #d97706; }
+
+        .tabs { margin: 1.25rem 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+        .tab-list {
+          display: flex; gap: 0.25rem; padding: 0.35rem 0.5rem 0;
+          background: var(--bg-subtle); border-bottom: 1px solid var(--border);
+        }
+        .tab-btn {
+          border: none; border-bottom: 2px solid transparent; background: transparent;
+          color: var(--fg-muted); padding: 0.45rem 0.75rem; font-size: 0.85rem;
+          font-weight: 600; cursor: pointer; font-family: inherit;
+        }
+        .tab-btn:hover { color: var(--fg); }
+        .tab-btn[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+        .tab-panel { padding: 0.85rem 1rem; }
+        .tab-panel > :first-child { margin-top: 0; }
+        .tab-panel > :last-child { margin-bottom: 0; }
+
+        .footnotes {
+          margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border);
+          font-size: 0.88rem; color: var(--fg-muted);
+        }
+        .footnote-ref a { padding: 0 0.15rem; font-weight: 600; }
+        .footnote-backref { margin-left: 0.35rem; }
 
         .pager {
           margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border);
@@ -789,7 +866,82 @@ module Plombir
             block.appendChild(btn);
           });
 
-          // 4. Shared full-text search ranking over /search.json
+          // 4. WAI-ARIA Markdown tabs with optional cross-page group sync
+          function activateTab(container, index) {
+            var btns = container.querySelectorAll(":scope > .tab-list > [role='tab']");
+            var panels = container.querySelectorAll(":scope > [role='tabpanel']");
+            btns.forEach(function (btn, i) {
+              var active = i === index;
+              btn.setAttribute("aria-selected", active ? "true" : "false");
+              btn.tabIndex = active ? 0 : -1;
+            });
+            panels.forEach(function (panel, i) {
+              panel.hidden = i !== index;
+            });
+          }
+
+          function syncTabGroup(group, label) {
+            if (!group) return;
+            localStorage.setItem("plombir-tab:" + group, label);
+            document.querySelectorAll("[data-tabs][data-tab-group='" + group + "']").forEach(function (other) {
+              var btns = other.querySelectorAll(":scope > .tab-list > [role='tab']");
+              btns.forEach(function (btn, idx) {
+                if (btn.textContent === label) activateTab(other, idx);
+              });
+            });
+          }
+
+          document.querySelectorAll("[data-tabs]").forEach(function (container) {
+            var group = container.getAttribute("data-tab-group");
+            var btns = Array.prototype.slice.call(container.querySelectorAll(":scope > .tab-list > [role='tab']"));
+            if (!btns.length) return;
+            if (group) {
+              var saved = localStorage.getItem("plombir-tab:" + group);
+              if (saved) {
+                btns.forEach(function (btn, idx) {
+                  if (btn.textContent === saved) activateTab(container, idx);
+                });
+              }
+            }
+            btns.forEach(function (btn, idx) {
+              btn.addEventListener("click", function () {
+                activateTab(container, idx);
+                syncTabGroup(group, btn.textContent || "");
+              });
+              btn.addEventListener("keydown", function (e) {
+                var next = idx;
+                if (e.key === "ArrowRight") next = (idx + 1) % btns.length;
+                else if (e.key === "ArrowLeft") next = (idx - 1 + btns.length) % btns.length;
+                else if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = btns.length - 1;
+                else return;
+                e.preventDefault();
+                btns[next].focus();
+                activateTab(container, next);
+                syncTabGroup(group, btns[next].textContent || "");
+              });
+            });
+          });
+
+          // 5. Active right-hand TOC scroll-spy
+          var tocLinks = Array.prototype.slice.call(document.querySelectorAll(".toc a[href^='#']"));
+          if (tocLinks.length && "IntersectionObserver" in window) {
+            var byId = {};
+            tocLinks.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
+            var headings = Object.keys(byId).map(function (id) { return document.getElementById(id); }).filter(Boolean);
+            var observer = new IntersectionObserver(function (entries) {
+              entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                  tocLinks.forEach(function (a) { a.classList.remove("is-active"); });
+                  var link = byId[entry.target.id];
+                  if (link) link.classList.add("is-active");
+                }
+              });
+            }, { rootMargin: "0px 0px -70% 0px" });
+            headings.forEach(function (h) { observer.observe(h); });
+          }
+
+          // 6. Shared full-text search ranking over /search.json
           var indexPromise = null;
           function loadIndex() {
             if (!indexPromise) {

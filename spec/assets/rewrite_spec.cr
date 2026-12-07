@@ -99,3 +99,17 @@ describe Plombir::Assets::Rewrite, ".asset_url" do
     Plombir::Assets::Rewrite.asset_url("", manifest).should eq("")
   end
 end
+
+describe Plombir::Assets::Rewrite, ".rewrite_css" do
+  manifest = {"fonts/inter.woff2" => "assets/fonts/inter.12345678.woff2"}
+
+  it "rewrites quoted and unquoted url(/assets/...) preserving query/fragment" do
+    css = %(@font-face { src: url("/assets/fonts/inter.woff2?v=1"), url(/assets/fonts/inter.woff2#main); background: url("https://cdn.example/x.png"); })
+
+    out = Plombir::Assets::Rewrite.rewrite_css(css, manifest)
+
+    out.should contain(%(url("/assets/fonts/inter.12345678.woff2?v=1")))
+    out.should contain(%(url(/assets/fonts/inter.12345678.woff2#main)))
+    out.should contain(%(url("https://cdn.example/x.png")))
+  end
+end

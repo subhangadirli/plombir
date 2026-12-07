@@ -82,6 +82,27 @@ describe Plombir::Assets::Pipeline do
       result.warnings.first.should contain("public/ wins")
     end
   end
+
+  it "rewrites url(/assets/...) inside fingerprinted CSS and busts CSS hash when referenced asset changes" do
+    with_tempdir do |dir|
+      root = write_assets(dir, {
+        "assets/fonts/brand.woff2" => "font-v1",
+        "assets/style.css"         => %(@font-face { src: url("/assets/fonts/brand.woff2"); }\n),
+      })
+      output = File.join(root, "dist")
+
+      first = Plombir::Assets::Pipeline.run(root, output)
+      font_hash_1 = Plombir::Assets::Fingerprint.hash8("font-v1")
+      css_body_1 = File.read(File.join(output, first.files["style.css"]))
+      css_body_1.should contain(%(url("/assets/fonts/brand.#{font_hash_1}.woff2")))
+
+      File.write(File.join(root, "assets/fonts/brand.woff2"), "font-v2")
+      second = Plombir::Assets::Pipeline.run(root, output)
+      second.files["style.css"].should_not eq(first.files["style.css"])
+      font_hash_2 = Plombir::Assets::Fingerprint.hash8("font-v2")
+      File.read(File.join(output, second.files["style.css"])).should contain(%(url("/assets/fonts/brand.#{font_hash_2}.woff2")))
+    end
+  end
 end
 
 private def write_assets(root : String, files : Hash(String, String)) : String
