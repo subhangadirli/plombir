@@ -1,0 +1,55 @@
+- title: Getting started
+  description: Install Plombir, scaffold your first site in under five minutes, and understand the project conventions.
+  url: /docs/getting-started/
+  count: 3 pages
+  items:
+    - title: Getting started
+      url: /docs/getting-started/
+    - title: Installation
+      url: /docs/installation/
+    - title: Project structure
+      url: /docs/project-structure/
+
+- title: Authoring
+  description: Collections, frontmatter, Markdown extensions, layout inheritance, templates, and reusable themes.
+  url: /docs/content/
+  count: 5 pages
+  items:
+    - title: Content & collections
+      url: /docs/content/
+    - title: Markdown
+      url: /docs/markdown/
+    - title: Layouts
+      url: /docs/layouts/
+    - title: Templates
+      url: /docs/templates/
+    - title: Themes & templates
+      url: /docs/themes/
+
+- title: Production
+  description: Fingerprinted assets, zero-config SEO & RSS feeds, build-time full-text search, and static deployment.
+  url: /docs/assets/
+  count: 4 pages
+  items:
+    - title: Assets
+      url: /docs/assets/
+    - title: SEO & feeds
+      url: /docs/seo/
+    - title: Search
+      url: /docs/search/
+    - title: Deployment
+      url: /docs/deployment/
+
+- title: Reference
+  description: Every CLI command and flag, plombir.yml configuration keys, measured benchmarks, and troubleshooting.
+  url: /docs/cli/
+  count: 4 pages
+  items:
+    - title: CLI reference
+      url: /docs/cli/
+    - title: Configuration
+      url: /docs/config/
+    - title: Benchmarks
+      url: /docs/benchmarks/
+    - title: Troubleshooting
+      url: /docs/troubleshooting/

@@ -1,3 +1,12 @@
+---
+title: SEO & feeds
+description: Zero-config seo_head meta tags, Open Graph, JSON-LD, sitemap.xml, robots.txt, and RSS feeds.
+section: Production
+order: 10
+layout: doc
+edit_path: docs/seo.md
+---
+
 # Plombir SEO and feeds (Phase 5)
 
 Zero-config search and subscribe readiness. Everything below is

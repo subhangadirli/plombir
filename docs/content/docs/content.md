@@ -1,3 +1,12 @@
+---
+title: Content & collections
+description: Collections, frontmatter, permalinks, schemas, pagination, taxonomies, and _data files.
+section: Authoring
+order: 4
+layout: doc
+edit_path: docs/content.md
+---
+
 # Plombir content model (Phase 3)
 
 Collections, frontmatter, permalinks, excerpts, schemas, and `check`.

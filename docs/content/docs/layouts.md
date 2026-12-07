@@ -1,3 +1,12 @@
+---
+title: Layouts
+description: HTML layouts, frontmatter parent inheritance, includes, components, and theme fallbacks.
+section: Authoring
+order: 6
+layout: doc
+edit_path: docs/layouts.md
+---
+
 # Layouts
 
 Pages render inside `layouts/<name>.html`. The frontmatter `layout:`

@@ -1,3 +1,12 @@
+---
+title: Templates
+description: "Plombir template syntax v1: variables, filters, conditionals, loops, components, and error gallery."
+section: Authoring
+order: 7
+layout: doc
+edit_path: docs/templates.md
+---
+
 # Templates
 
 Plombir layouts are plain HTML with a small template language. The

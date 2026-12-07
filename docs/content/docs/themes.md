@@ -1,3 +1,12 @@
+---
+title: Themes & templates
+description: Installable themes, remote_theme, theme_config deep-merging, overrides, and external templates.
+section: Authoring
+order: 8
+layout: doc
+edit_path: docs/themes.md
+---
+
 # Themes and external templates
 
 Plombir supports reusable, Jekyll/VitePress-style themes with zero

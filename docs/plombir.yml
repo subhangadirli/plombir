@@ -1,0 +1,91 @@
+site:
+  title: Plombir
+  description: A modern, extremely fast static site generator written in Crystal. Write. Build. Ship.
+  url: https://plombir.dev # update to your deployed domain (Vercel, Cloudflare Pages, etc.)
+
+build:
+  output: dist
+
+remote_theme: subhangadirli/bits-docs@v1.0.0
+
+collections:
+  docs:
+    sort: order
+    schema:
+      title: {type: string, required: true}
+      description: {type: string, required: true}
+      order: {type: number}
+
+theme_config:
+  lang: en
+  branding:
+    title: Plombir
+    subtitle: docs
+    logo: /assets/plombir.svg
+    description: A modern, extremely fast static site generator written in Crystal. Single native binary, zero Node.js.
+  appearance:
+    default_mode: dark
+  links:
+    github: https://github.com/subhangadirli/plombir
+  hero:
+    eyebrow: Documentation
+    headline: Write. Build. Ship.
+    tagline: Plombir combines Jekyll-style simplicity with a modern content model, compiled to a single native Crystal binary. Zero Node.js, sub-millisecond incremental rebuilds.
+    primary_label: Get started
+    primary_url: /docs/getting-started/
+    secondary_label: Installation
+    secondary_url: /docs/installation/
+  home:
+    chapters_label: Chapters
+    all_pages_label: All pages
+    pages_summary: 16 pages
+  edit:
+    base_url: https://github.com/subhangadirli/plombir/edit/main/docs/content/
+    label: Edit this page on GitHub
+    prompt: Found a mistake?
+  not_found:
+    eyebrow: "404"
+    title: Page not found
+    message: That documentation page doesn't exist — it may have been renamed.
+    primary_label: Documentation home
+    primary_url: /
+    secondary_label: Getting started
+    secondary_url: /docs/getting-started/
+  footer:
+    copyright: "© 2026 Plombir"
+    code_license_label: MPL-2.0
+    code_license_url: https://github.com/subhangadirli/plombir/blob/main/LICENSE
+    groups:
+      - label: Project
+        links:
+          - label: Source
+            url: https://github.com/subhangadirli/plombir
+            external: "true"
+          - label: Releases
+            url: https://github.com/subhangadirli/plombir/releases
+            external: "true"
+          - label: Shardbox
+            url: https://shardbox.org/shards/plombir
+            external: "true"
+      - label: Guides
+        links:
+          - label: Getting started
+            url: /docs/getting-started/
+            external: "false"
+          - label: Themes & templates
+            url: /docs/themes/
+            external: "false"
+          - label: Deployment
+            url: /docs/deployment/
+            external: "false"
+      - label: Reference
+        links:
+          - label: CLI reference
+            url: /docs/cli/
+            external: "false"
+          - label: Configuration
+            url: /docs/config/
+            external: "false"
+          - label: Templates
+            url: /docs/templates/
+            external: "false"

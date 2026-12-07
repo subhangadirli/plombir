@@ -1,3 +1,12 @@
+---
+title: Project structure
+description: Directory layout and zero-config conventions of a Plombir site.
+section: Getting started
+order: 3
+layout: doc
+edit_path: docs/project-structure.md
+---
+
 # Project structure
 
 `plombir new my-site` generates exactly this tree (verified against

@@ -1,3 +1,12 @@
+---
+title: Search
+description: Build-time full-text search.json index, /search/ page, and check validation.
+section: Production
+order: 11
+layout: doc
+edit_path: docs/search.md
+---
+
 # Search
 
 Every build emits a `search.json` index at the output root covering
