@@ -3,7 +3,7 @@
 #
 #   sh install.sh                          # latest release -> ~/.local/bin
 #   sh install.sh --prefix /usr/local/bin  # system-wide (needs sudo)
-#   PLOMBIR_VERSION=v1.1.0 sh install.sh   # pin a release
+#   PLOMBIR_VERSION=v1.1.5 sh install.sh   # pin a release
 #
 # macOS (Intel): build from source (see docs/installation.md) — no prebuilt asset yet.
 # Env overrides (testing): PLOMBIR_RELEASE_BASE, PLOMBIR_VERSION.
